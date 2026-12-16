@@ -1,0 +1,163 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "MultiLineString",
+    "coordinates": [
+     [
+      [
+       11.531435,
+       53.876872
+      ],
+      [
+       11.531977,
+       53.877075
+      ],
+      [
+       11.532412,
+       53.877143
+      ],
+      [
+       11.532714,
+       53.877155
+      ],
+      [
+       11.532991,
+       53.877118
+      ],
+      [
+       11.535899,
+       53.876333
+      ],
+      [
+       11.536172,
+       53.876308
+      ],
+      [
+       11.536423,
+       53.876316
+      ],
+      [
+       11.536681,
+       53.876356
+      ],
+      [
+       11.53734,
+       53.876553
+      ],
+      [
+       11.537577,
+       53.876595
+      ],
+      [
+       11.537831,
+       53.876603
+      ],
+      [
+       11.538092,
+       53.87657
+      ],
+      [
+       11.538172,
+       53.87655
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "GmlID": "Baustellen_Autobahn.1",
+    "OBJECTID": 1,
+    "Straßenname": "A20",
+    "LÄNGE_IN_M": 474,
+    "Dauer_der_Bauphase": "28.10.2026 17:00 Uhr bis 06.02.2027 00:00 Uhr",
+    "Typ_der_Bauphase": "longTerm stationary",
+    "Art_der_Maßnahme": "Sonstiges",
+    "VERKEHRSEINSCHRÄNKUNG": null,
+    "Betroffene_Fahrtrichtung": "In Erfassungsrichtung",
+    "HINWEISE_ZUR_VERKEHRSFÜHRUNG": null,
+    "Umleitungsempfehlung": null,
+    "HÖCHSTGESCHWINDIGKEIT_IN_KM_H": null,
+    "Verbleibende_Restbreite_in_m": 4.5,
+    "HÖHENBESCHRÄNKUNG_IN_M": null,
+    "GEWICHTSBESCHRÄNKUNG_IN_T": null,
+    "Letztes_Aktualisierungsdatum": "03.12.2026 12:55 Uh",
+    "Fahrbahnquerschnitt": "2o"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "MultiLineString",
+    "coordinates": [
+     [
+      [
+       10.969224,
+       53.826983
+      ],
+      [
+       10.96887,
+       53.826942
+      ],
+      [
+       10.968367,
+       53.826923
+      ],
+      [
+       10.967915,
+       53.826958
+      ],
+      [
+       10.96724,
+       53.827095
+      ],
+      [
+       10.966869,
+       53.827141
+      ],
+      [
+       10.966547,
+       53.827145
+      ],
+      [
+       10.966221,
+       53.827125
+      ],
+      [
+       10.965862,
+       53.827061
+      ],
+      [
+       10.96548,
+       53.826928
+      ],
+      [
+       10.965071,
+       53.826715
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "GmlID": "Baustellen_Autobahn.2",
+    "OBJECTID": 2,
+    "Straßenname": "A20",
+    "LÄNGE_IN_M": 291,
+    "Dauer_der_Bauphase": "12.10.2026 00:00 Uhr bis 01.03.2027 00:00 Uhr",
+    "Typ_der_Bauphase": "longTerm stationary",
+    "Art_der_Maßnahme": "Sonstiges",
+    "VERKEHRSEINSCHRÄNKUNG": null,
+    "Betroffene_Fahrtrichtung": "In Erfassungsrichtung",
+    "HINWEISE_ZUR_VERKEHRSFÜHRUNG": null,
+    "Umleitungsempfehlung": null,
+    "HÖCHSTGESCHWINDIGKEIT_IN_KM_H": null,
+    "Verbleibende_Restbreite_in_m": 4.5,
+    "HÖHENBESCHRÄNKUNG_IN_M": null,
+    "GEWICHTSBESCHRÄNKUNG_IN_T": null,
+    "Letztes_Aktualisierungsdatum": "11.12.2026 08:38 Uh",
+    "Fahrbahnquerschnitt": "2o"
+   }
+  }
+ ]
+}

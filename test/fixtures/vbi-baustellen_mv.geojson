@@ -1,0 +1,51 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     11.32646362,
+     53.78353852
+    ]
+   },
+   "properties": {
+    "GmlID": "Baustellen_MV.1",
+    "OBJECTID": 1,
+    "Von": "Schönhof",
+    "Nach": "Bobitz",
+    "Baubeginn": "2026-02-09 00:00:00",
+    "Bauende": "2027-05-31 00:00:00",
+    "Verkehrslenkung": "",
+    "Sperrart": "Radwegneubau",
+    "Sperrlänge": 2831,
+    "Andere_Maßnahmen": "",
+    "Erläuterung": "zeitweise halbseitige Sperrung"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     13.90095521,
+     54.06826668
+    ]
+   },
+   "properties": {
+    "GmlID": "Baustellen_MV.2",
+    "OBJECTID": 2,
+    "Von": "Ortsdurchfahrt Zinnowitz, West",
+    "Nach": "",
+    "Baubeginn": "2026-05-27 00:00:00",
+    "Bauende": "2028-05-01 00:00:00",
+    "Verkehrslenkung": "",
+    "Sperrart": "Straßenausbau",
+    "Sperrlänge": 298,
+    "Andere_Maßnahmen": "Gemeinschaftsmaßnahme mit der Gemeinde Zinnowitz",
+    "Erläuterung": "Verkehrsraumeinschränkungen"
+   }
+  }
+ ]
+}
