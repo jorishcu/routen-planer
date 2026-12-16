@@ -1,7 +1,7 @@
 // Prüft die Logik des Checks mit nachgebauten Quellen (ohne Netzwerk).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { runCheck } from '../server/check.js';
+import { runCheck } from '../docs/core/check.js';
 
 const NOW = Date.parse('2026-12-16T06:30:00Z');
 const route = {

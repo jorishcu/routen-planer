@@ -7,24 +7,25 @@
   <meta name="theme-color" content="#1f4e79">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Pendel-Check">
-  <link rel="manifest" href="/manifest.webmanifest">
-  <link rel="icon" href="/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
-  <link rel="stylesheet" href="/style.css">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header class="topbar">
     <a href="#/" class="brand">Pendel-Check</a>
-    <nav>
+    <nav class="nav">
       <a href="#/neu" class="btn btn-small">+ Neue Strecke</a>
+      <a href="#/einstellungen" class="btn btn-small" title="Einstellungen" aria-label="Einstellungen">⚙</a>
     </nav>
   </header>
   <div id="notice" class="notice" hidden></div>
   <main id="app" aria-live="polite"></main>
   <footer class="footer">
-    <a href="#/quellen">Quellen &amp; Lizenzen</a>
+    <a href="#/quellen">Quellen &amp; Lizenzen</a> · <a href="#/einstellungen">Einstellungen</a>
   </footer>
-  <script src="/vendor/leaflet/leaflet.js"></script>
-  <script type="module" src="/app.js"></script>
+  <script src="vendor/leaflet/leaflet.js"></script>
+  <script type="module" src="app.js"></script>
 </body>
 </html>

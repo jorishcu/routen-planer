@@ -1,10 +1,6 @@
-// Netzwerkabrufe mit Zeitlimit, kurzem Zwischenspeicher und Proxy-Unterstützung.
-import { EnvHttpProxyAgent, setGlobalDispatcher } from 'undici';
-
-if (process.env.HTTPS_PROXY || process.env.https_proxy) {
-  // Node.js nutzt einen gesetzten Proxy nicht von selbst.
-  setGlobalDispatcher(new EnvHttpProxyAgent());
-}
+// Netzwerkabrufe mit Zeitlimit und kurzem Zwischenspeicher.
+// Läuft im Browser und in Node.js (Tests, Skripte). Bewusst ohne eigene Header:
+// Zusätzliche Header würden im Browser eine CORS-Vorabfrage auslösen, die manche Dienste ablehnen.
 
 const cache = new Map();
 
@@ -30,7 +26,7 @@ export function redactUrl(url) {
  * @param {number} [opts.cacheMs]  wie lange eine Antwort wiederverwendet wird
  * @param {'json'|'text'} [opts.as]
  */
-export async function fetchData(url, { timeoutMs = 20000, cacheMs = 0, as = 'json', headers = {} } = {}) {
+export async function fetchData(url, { timeoutMs = 20000, cacheMs = 0, as = 'json' } = {}) {
   const now = Date.now();
   if (cacheMs > 0) {
     const hit = cache.get(url);
@@ -38,12 +34,10 @@ export async function fetchData(url, { timeoutMs = 20000, cacheMs = 0, as = 'jso
   }
   let res;
   try {
-    res = await fetch(url, {
-      signal: AbortSignal.timeout(timeoutMs),
-      headers: { 'User-Agent': 'routen-planer/0.1 (Pendel-Check)', Accept: 'application/json, */*', ...headers },
-    });
+    res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
   } catch (err) {
-    const reason = err.name === 'TimeoutError' ? `keine Antwort nach ${timeoutMs / 1000} s` : err.cause?.code || err.message;
+    const reason =
+      err.name === 'TimeoutError' ? `keine Antwort nach ${timeoutMs / 1000} s` : err.cause?.code || err.message || 'Netzwerkfehler';
     throw new SourceError(`Nicht erreichbar (${reason})`, { url: redactUrl(url) });
   }
   const body = await res.text();

@@ -1,5 +1,9 @@
 // Oberfläche des Pendel-Checks (ohne Framework, damit sie leicht zu verstehen bleibt).
+// Alles läuft im Browser: Strecken und Checks werden auf diesem Gerät gespeichert.
 /* global L */
+import { createService } from './core/service.js';
+
+const svc = createService();
 
 const app = document.getElementById('app');
 const notice = document.getElementById('notice');
@@ -30,29 +34,20 @@ function fmtRelative(iso) {
 const fmtMin = (s) => (s === null || s === undefined ? '–' : `${Math.round(s / 60)} min`);
 const fmtKm = (m) => (m === null || m === undefined ? '–' : m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(1).replace('.', ',')} km`);
 
-async function api(path, opts = {}) {
-  const res = await fetch(`/api${path}`, {
-    method: opts.method || 'GET',
-    headers: opts.body ? { 'Content-Type': 'application/json' } : {},
-    body: opts.body ? JSON.stringify(opts.body) : undefined,
-  });
-  if (res.status === 204) return null;
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    const err = new Error(data.error || `Fehler ${res.status}`);
-    err.status = res.status;
-    throw err;
-  }
-  return data;
-}
-
 function clearMaps() {
-  for (const m of currentMaps) m.remove();
+  for (const m of currentMaps) {
+    try {
+      m.stop();
+      m.remove();
+    } catch {
+      /* Karte war schon entfernt */
+    }
+  }
   currentMaps = [];
 }
 
 function makeMap(el) {
-  const map = L.map(el, { scrollWheelZoom: false });
+  const map = L.map(el, { scrollWheelZoom: false, zoomAnimation: false, fadeAnimation: false });
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19,
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>-Mitwirkende',
@@ -106,7 +101,7 @@ function showError(where, err) {
 
 async function pageList() {
   app.innerHTML = '<p class="muted">Lade Strecken …</p>';
-  const routes = await api('/routes');
+  const routes = svc.listRoutes();
   if (!routes.length) {
     app.innerHTML = `
       <div class="empty card">
@@ -139,7 +134,7 @@ async function pageList() {
 
 async function pageEditor(id) {
   let route = null;
-  if (id) route = await api(`/routes/${encodeURIComponent(id)}`);
+  if (id) route = svc.getRoute(id);
   const state = {
     name: route?.name || '',
     corridorM: route?.corridorM || 300,
@@ -155,7 +150,7 @@ async function pageEditor(id) {
 
   app.innerHTML = `
     <h1>${route ? 'Strecke bearbeiten' : 'Neue Strecke'}</h1>
-    ${config.tomtom ? '' : '<div class="error">Auf dem Server ist noch kein TomTom-API-Schlüssel eingerichtet. Ohne ihn können keine Adressen gesucht und keine Routen berechnet werden (siehe Anleitung im README).</div>'}
+    ${config.tomtom ? '' : '<div class="error">Es ist noch kein TomTom-Schlüssel eingetragen. Ohne ihn können keine Adressen gesucht und keine Routen berechnet werden. <a href="#/einstellungen">Zu den Einstellungen</a></div>'}
     <div class="card">
       <label for="name">Name der Strecke</label>
       <input id="name" type="text" maxlength="80" placeholder="z. B. Arbeitsweg morgens" value="${esc(state.name)}">
@@ -201,9 +196,9 @@ async function pageEditor(id) {
     routeLayer = null;
     if (state.preview?.coords?.length) {
       routeLayer = L.polyline(latLngs(state.preview.coords), { color: '#2f6fab', weight: 6, opacity: 0.85 }).addTo(map);
-      map.fitBounds(routeLayer.getBounds(), { padding: [20, 20] });
+      map.fitBounds(routeLayer.getBounds(), { padding: [20, 20], animate: false });
     } else if (markers.length) {
-      map.fitBounds(L.featureGroup(markers).getBounds(), { padding: [40, 40], maxZoom: 15 });
+      map.fitBounds(L.featureGroup(markers).getBounds(), { padding: [40, 40], maxZoom: 15, animate: false });
     }
     const info = document.getElementById('preview-info');
     info.innerHTML = state.preview
@@ -252,7 +247,7 @@ async function pageEditor(id) {
       timer = setTimeout(async () => {
         const my = ++seq;
         try {
-          const results = await api(`/geocode?q=${encodeURIComponent(q)}`);
+          const results = await svc.geocode(q);
           if (my !== seq) return;
           list.innerHTML = results.length
             ? results.map((r, k) => `<li tabindex="0" data-k="${k}">${esc(r.label)}</li>`).join('')
@@ -329,7 +324,7 @@ async function pageEditor(id) {
     try {
       const waypoints = collect();
       setLoading(btn, true, 'Berechne …');
-      state.preview = await api('/routes/preview', { method: 'POST', body: { waypoints } });
+      state.preview = await svc.previewRoute(waypoints);
       drawState();
     } catch (err) {
       showError(app, err);
@@ -346,8 +341,8 @@ async function pageEditor(id) {
       setLoading(btn, true, 'Speichere …');
       const body = { name: state.name, corridorM: state.corridorM, waypoints };
       const saved = route
-        ? await api(`/routes/${encodeURIComponent(route.id)}`, { method: 'PUT', body })
-        : await api('/routes', { method: 'POST', body });
+        ? await svc.updateRoute(route.id, body)
+        : await svc.createRoute(body);
       location.hash = `#/strecke/${encodeURIComponent(saved.id)}`;
     } catch (err) {
       showError(app, err);
@@ -470,13 +465,8 @@ function resultHtml(c) {
 
 async function pageRoute(id, checkIndex = null) {
   app.innerHTML = '<p class="muted">Lade Strecke …</p>';
-  const route = await api(`/routes/${encodeURIComponent(id)}`);
-  let check = null;
-  try {
-    check = checkIndex === null ? await api(`/routes/${encodeURIComponent(id)}/checks/latest`) : await api(`/routes/${encodeURIComponent(id)}/checks/${checkIndex}`);
-  } catch (err) {
-    if (err.status !== 404) throw err;
-  }
+  const route = svc.getRoute(id);
+  const check = svc.listChecks(id)[checkIndex ?? 0] || null;
   const from = route.waypoints[0]?.label || '';
   const to = route.waypoints[route.waypoints.length - 1]?.label || '';
   const vias = route.waypoints.slice(1, -1).map((w) => w.label);
@@ -502,7 +492,7 @@ async function pageRoute(id, checkIndex = null) {
 
   const map = makeMap(document.getElementById('map'));
   const line = L.polyline(latLngs(route.coords), { color: '#2f6fab', weight: 6, opacity: 0.8 }).addTo(map);
-  map.fitBounds(line.getBounds(), { padding: [20, 20] });
+  map.fitBounds(line.getBounds(), { padding: [20, 20], animate: false });
   let incLayer = null;
   let liveLayer = null;
   function drawCheck(c) {
@@ -523,7 +513,7 @@ async function pageRoute(id, checkIndex = null) {
     const btn = e.currentTarget;
     setLoading(btn, true, 'Frage Quellen ab …');
     try {
-      const c = await api(`/routes/${encodeURIComponent(route.id)}/check`, { method: 'POST' });
+      const c = await svc.checkRoute(route.id);
       const resultEl = document.getElementById('result');
       if (!resultEl || !btn.isConnected) return; // Seite wurde inzwischen gewechselt
       if (checkIndex !== null) {
@@ -542,12 +532,17 @@ async function pageRoute(id, checkIndex = null) {
 
   document.getElementById('del').addEventListener('click', async () => {
     if (!confirm(`Strecke „${route.name}“ wirklich löschen?`)) return;
-    await api(`/routes/${encodeURIComponent(route.id)}`, { method: 'DELETE' });
+    svc.deleteRoute(route.id);
     location.hash = '#/';
   });
 
   async function loadHistory() {
-    const list = await api(`/routes/${encodeURIComponent(route.id)}/checks`);
+    const list = svc.listChecks(route.id).map((c) => ({
+      checkedAt: c.checkedAt,
+      level: c.verdict.level,
+      headline: c.verdict.headline,
+      delayS: c.live?.trafficDelayS ?? null,
+    }));
     const el = document.getElementById('history');
     el.innerHTML = list.length
       ? `<ul class="history">${list
@@ -577,6 +572,94 @@ async function pageSources() {
     <div class="card small">Kartengrundlage: © OpenStreetMap-Mitwirkende. Routen: © TomTom.</div>`;
 }
 
+function pageSettings() {
+  const settings = svc.getSettings();
+  app.innerHTML = `
+    <h1>Einstellungen</h1>
+    <div class="card">
+      <h3>TomTom-Schlüssel</h3>
+      <p class="small">Damit funktionieren Adresssuche, Routen und Live-Verkehr. Der Schlüssel wird <b>nur in diesem Browser
+      auf diesem Gerät</b> gespeichert, nicht im Code und nicht auf GitHub.</p>
+      <ol class="small">
+        <li>Auf <a href="https://developer.tomtom.com" target="_blank" rel="noopener">developer.tomtom.com</a> kostenlos registrieren.</li>
+        <li>Im Dashboard unter „Keys“ den angelegten Schlüssel kopieren.</li>
+        <li>Empfohlen: beim Schlüssel unter „Domain whitelist“ die Adresse dieser Seite eintragen
+          (<code>${esc(location.host || 'deine Adresse')}</code>). Dann kann niemand den Schlüssel auf anderen Seiten nutzen.</li>
+        <li>Hier einfügen und speichern.</li>
+      </ol>
+      <label for="ttkey">Schlüssel</label>
+      <input id="ttkey" type="password" autocomplete="off" spellcheck="false" placeholder="z. B. AbCdEf123…" value="${esc(settings.tomtomKey || '')}">
+      <div class="btn-row">
+        <button class="btn" id="savekey" type="button">Speichern</button>
+        <button class="btn btn-secondary" id="showkey" type="button">Anzeigen</button>
+        ${settings.tomtomKey ? '<button class="btn btn-danger" id="delkey" type="button">Entfernen</button>' : ''}
+      </div>
+      <div id="keymsg" class="small"></div>
+    </div>
+    <div class="card">
+      <h3>Daten sichern</h3>
+      <p class="small">Strecken und Checks liegen nur in diesem Browser. Mit einer Sicherungsdatei kannst du sie auf ein
+      anderes Gerät übertragen oder aufbewahren.</p>
+      ${svc.persistent ? '' : '<div class="error">Dieser Browser erlaubt kein dauerhaftes Speichern (z. B. privater Modus). Alles geht beim Schließen verloren.</div>'}
+      <div class="btn-row">
+        <button class="btn btn-secondary" id="export" type="button">Sicherung herunterladen</button>
+        <label class="btn btn-secondary" style="margin:0">Sicherung einlesen<input id="import" type="file" accept="application/json,.json" hidden></label>
+      </div>
+      <div id="datamsg" class="small"></div>
+    </div>`;
+
+  const keyInput = document.getElementById('ttkey');
+  const keyMsg = document.getElementById('keymsg');
+  document.getElementById('showkey').addEventListener('click', (e) => {
+    keyInput.type = keyInput.type === 'password' ? 'text' : 'password';
+    e.currentTarget.textContent = keyInput.type === 'password' ? 'Anzeigen' : 'Verbergen';
+  });
+  document.getElementById('savekey').addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    try {
+      svc.saveTomtomKey(keyInput.value);
+      refreshConfig();
+      if (!keyInput.value.trim()) {
+        keyMsg.textContent = 'Schlüssel entfernt.';
+        return;
+      }
+      setLoading(btn, true, 'Prüfe …');
+      await svc.geocode('Hamburg Rathaus');
+      keyMsg.innerHTML = '<span class="status ok">Gespeichert und geprüft – der Schlüssel funktioniert.</span>';
+    } catch (err) {
+      keyMsg.innerHTML = `<span class="status fehler">${esc(err.message)}</span>`;
+    } finally {
+      setLoading(btn, false);
+    }
+  });
+  document.getElementById('delkey')?.addEventListener('click', () => {
+    svc.saveTomtomKey('');
+    refreshConfig();
+    pageSettings();
+  });
+  document.getElementById('export').addEventListener('click', () => {
+    const blob = new Blob([JSON.stringify(svc.exportAll(), null, 1)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `pendel-check-sicherung-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+  document.getElementById('import').addEventListener('change', async (e) => {
+    const msg = document.getElementById('datamsg');
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const n = svc.importAll(JSON.parse(await file.text()));
+      msg.innerHTML = `<span class="status ok">${n} Strecke(n) eingelesen.</span>`;
+    } catch (err) {
+      msg.innerHTML = `<span class="status fehler">${esc(err.message)}</span>`;
+    }
+  });
+}
+
 // ---------- Navigation ----------
 
 async function router() {
@@ -584,10 +667,11 @@ async function router() {
   const hash = location.hash || '#/';
   const parts = hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
   // Auf der Bearbeiten-Seite steht der Hinweis schon im Formular
-  notice.hidden = config.tomtom || parts[0] === 'neu' || parts[2] === 'bearbeiten';
+  notice.hidden = config.tomtom || ['neu', 'einstellungen'].includes(parts[0]) || parts[2] === 'bearbeiten';
   try {
     if (parts[0] === 'neu') await pageEditor(null);
     else if (parts[0] === 'quellen') await pageSources();
+    else if (parts[0] === 'einstellungen') await pageSettings();
     else if (parts[0] === 'strecke' && parts[2] === 'bearbeiten') await pageEditor(parts[1]);
     else if (parts[0] === 'strecke' && parts[2] === 'check') await pageRoute(parts[1], Number(parts[3]));
     else if (parts[0] === 'strecke' && parts[1]) await pageRoute(parts[1]);
@@ -599,16 +683,15 @@ async function router() {
   window.scrollTo(0, 0);
 }
 
-async function start() {
-  try {
-    config = await api('/config');
-    if (!config.tomtom) {
-      notice.textContent =
-        'Hinweis: Auf dem Server fehlt der TomTom-API-Schlüssel. Ohne ihn gibt es keine Live-Verkehrsdaten und keine neuen Strecken. Die übrigen Quellen funktionieren.';
-    }
-  } catch {
-    /* Server antwortet nicht: die Seiten zeigen den Fehler */
-  }
+function refreshConfig() {
+  config = svc.config();
+  notice.innerHTML = config.tomtom
+    ? ''
+    : 'Noch kein TomTom-Schlüssel eingetragen: ohne ihn gibt es keine Live-Verkehrsdaten und keine neuen Strecken. Die übrigen Quellen funktionieren. <a href="#/einstellungen">Schlüssel eintragen</a>';
+}
+
+function start() {
+  refreshConfig();
   window.addEventListener('hashchange', router);
   router();
 }

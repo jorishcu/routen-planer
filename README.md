@@ -18,8 +18,9 @@ mehrere Quellen ab und zeigt das Ergebnis übersichtlich an.
 - **Link zu Google Maps** mit Start, Zwischenzielen und Ziel.
 - Läuft auf dem Handy im Browser und lässt sich zum Home-Bildschirm hinzufügen.
 
-Noch **nicht** enthalten: Benachrichtigungen vor der Abfahrt und automatische Checks zu festen Zeiten
-(kommt als nächster Schritt).
+Noch **nicht** enthalten: Benachrichtigungen vor der Abfahrt und automatische Checks zu festen Zeiten.
+Möglicher nächster Schritt: ein zeitgesteuerter GitHub-Actions-Job, der die Strecke morgens prüft und eine
+Nachricht schickt (der TomTom-Schlüssel läge dann als GitHub-Secret dort).
 
 ## Quellen
 
@@ -36,32 +37,43 @@ Alle Quellen außer TomTom sind offen und brauchen keinen Schlüssel. Lizenzhinw
 
 Eine Beispielstrecke (Bahnhof Bergedorf → Sternwarte Bergedorf) wird beim ersten Start angelegt. Du kannst sie löschen.
 
-## Einrichten (Schritt für Schritt)
+## Online nutzen (GitHub Pages)
 
-1. **Node.js** installieren (Version 20 oder neuer): https://nodejs.org
-2. **TomTom-Schlüssel** holen: Auf https://developer.tomtom.com kostenlos registrieren, dann unter
-   „API & SDK Keys“ einen Schlüssel anlegen. Der kostenlose Umfang reicht für den privaten Gebrauch.
-3. Im Projektordner:
-   ```bash
-   npm install
-   cp .env.example .env      # dann in .env den TOMTOM_API_KEY eintragen
-   npm start
-   ```
-4. Im Browser http://localhost:3000 öffnen.
+Die App läuft komplett im Browser – es gibt keinen eigenen Server. GitHub Pages stellt sie kostenlos bereit:
 
-Ohne TomTom-Schlüssel läuft die App auch, aber ohne Live-Verkehr und ohne neue Strecken.
-Die Beispielstrecke lässt sich trotzdem mit den übrigen Quellen prüfen.
+**https://jorishcu.github.io/routen-planer/**
 
-**Wichtig:** Der API-Schlüssel steht nur in `.env` auf dem Server. Er kommt nie in den Browser und nie ins Repository.
+Einrichtung (einmalig): Im Repository unter **Settings → Pages** bei „Build and deployment“
+**Deploy from a branch**, Branch **main**, Ordner **/docs** wählen und speichern. Nach 1–2 Minuten ist die Seite online.
 
-## Im Internet betreiben (Hosting)
+Auf dem Handy: Seite öffnen und „Zum Home-Bildschirm hinzufügen“ – dann startet sie wie eine App.
 
-Damit du die App auf dem Handy nutzen kannst, muss sie auf einem Server laufen. Möglich ist jeder Anbieter,
-der Node.js-Apps ausführt (z. B. ein kleiner eigener Server, Render, Fly.io, Railway). Dabei:
+### TomTom-Schlüssel eintragen
 
-- `TOMTOM_API_KEY` und **`APP_PASSWORD`** als Umgebungsvariablen setzen (das Passwort schützt die App vor Fremden).
-- Der Ordner `data/` (oder `DATA_DIR`) muss erhalten bleiben, sonst gehen Strecken und Verlauf verloren.
-- Start-Befehl: `npm start`.
+1. Auf https://developer.tomtom.com kostenlos registrieren. Im Dashboard unter „Keys“ den Schlüssel kopieren.
+2. Empfohlen: beim Schlüssel unter „Domain whitelist“ `jorishcu.github.io` eintragen, damit er nur auf deiner Seite funktioniert.
+3. In der App auf **⚙ Einstellungen** gehen, Schlüssel einfügen, **Speichern**. Die App prüft ihn sofort.
+
+Der Schlüssel wird **nur in deinem Browser** gespeichert – nicht im Code und nicht auf GitHub. Auf jedem Gerät
+musst du ihn einmal eintragen.
+
+Ohne Schlüssel läuft die App auch, aber ohne Live-Verkehr und ohne neue Strecken. Die Beispielstrecke lässt sich
+trotzdem mit den übrigen Quellen prüfen.
+
+### Wo die Daten liegen
+
+Strecken und Checks werden im Browser des jeweiligen Geräts gespeichert. Unter **Einstellungen → Daten sichern**
+kannst du sie als Datei herunterladen und auf einem anderen Gerät wieder einlesen.
+
+## Lokal ausprobieren
+
+```bash
+npm install
+npm start          # http://localhost:8080
+```
+
+Hinweis: Der Dienst aus Schleswig-Holstein (LBV.SH) antwortet nur Seiten mit `https://`-Adresse. Lokal unter
+`http://localhost` erscheint er deshalb als „Ausgefallen“; online auf GitHub Pages funktioniert er.
 
 ## Tests
 
@@ -70,7 +82,8 @@ npm test
 ```
 
 Die Tests prüfen das Lesen der Quellen (mit gekürzten echten Antworten in `test/fixtures`), die Geometrie,
-das Zusammenfassen doppelter Meldungen, die Widerspruchs-Erkennung und den Webserver (mit nachgebautem TomTom).
+das Zusammenfassen doppelter Meldungen, die Widerspruchs-Erkennung sowie Strecken, Einstellungen und Sicherung
+(mit nachgebautem TomTom).
 
 ## Wie der Check entscheidet
 
@@ -91,14 +104,17 @@ das Zusammenfassen doppelter Meldungen, die Widerspruchs-Erkennung und den Webse
 ## Aufbau
 
 ```
-server/
-  index.js        Webserver und Schnittstellen (/api/...)
-  check.js        der Check: Quellen abfragen, auf Strecke beziehen, zusammenfassen, bewerten
-  geo.js          Abstände, Strecken-Index, Vereinfachen
-  time.js         Datumsformate der Quellen
-  tomtom.js       TomTom: Adresssuche, Route, Verkehrsmeldungen
-  store.js        Speichern in JSON-Dateien (data/)
-  sources/        eine Datei je Quelle – neue Quellen hier ergänzen (siehe sources/index.js)
-public/           Oberfläche (HTML, CSS, JavaScript, Leaflet-Karte)
-test/             automatische Tests
+docs/                 die Web-App (wird von GitHub Pages ausgeliefert)
+  index.html, app.js, style.css    Oberfläche
+  core/
+    service.js        Strecken verwalten, Routen berechnen, Checks starten
+    check.js          der Check: Quellen abfragen, auf Strecke beziehen, zusammenfassen, bewerten
+    store.js          Speichern im Browser (localStorage), Sicherung
+    geo.js            Abstände, Strecken-Index, Vereinfachen
+    time.js           Datumsformate der Quellen
+    tomtom.js         TomTom: Adresssuche, Route, Verkehrsmeldungen
+    sources/          eine Datei je Quelle – neue Quellen hier ergänzen (siehe sources/index.js)
+  vendor/leaflet/     Kartenbibliothek Leaflet (BSD-2-Lizenz)
+scripts/serve.mjs     kleiner Server zum lokalen Ausprobieren
+test/                 automatische Tests
 ```
