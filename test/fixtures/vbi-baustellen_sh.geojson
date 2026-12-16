@@ -1,0 +1,209 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "MultiLineString",
+    "coordinates": [
+     [
+      [
+       9.37627578,
+       53.92639679
+      ],
+      [
+       9.37673815,
+       53.92602665
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "GmlID": "Baustellen_SH.1",
+    "OBJECTID": 1,
+    "Straßenname": "L135",
+    "Länge_in_m": 51,
+    "Dauer_der_Bauphase": "2026-06-22 23:00:00 bis 2026-12-31 22:59:00",
+    "Typ_der_Bauphase": "Arbeitsstelle längerer Dauer stationär",
+    "Art_der_Maßnahme": "Leitungsarbeiten",
+    "Verkehrseinschränkung": "Vollsperrung",
+    "Betroffene_Fahrtrichtung": "InErfassungsrichtung",
+    "Hinweise_zur_Verkehrsführung": null,
+    "Umleitungsempfehlung": "Burger Straße - Meiereistraße - Südende - Nordende - Vaalermoorer Straße - Bahnhofstraße - Hauptstraße - An der Bundesstraße - Honigfleth - Am Steindamm - Steindamm - Klosterhof - Bahnhofstraße",
+    "Höchstgeschwindigkeit_in_km_h": null,
+    "Verbleibende_Restbreite_in_m": null,
+    "Höhenbeschränkung_in_m": null,
+    "Gewichtsbeschränkung_in_t": null,
+    "Letztes_Aktualisierungsdatum": "2026-06-03 15:55:13",
+    "Fahrbahnquerschnitt": "x2xRG",
+    "Aktualität": 0
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "MultiLineString",
+    "coordinates": [
+     [
+      [
+       9.73175386,
+       53.65838721
+      ],
+      [
+       9.73467166,
+       53.65929922
+      ],
+      [
+       9.73495556,
+       53.65938682
+      ],
+      [
+       9.73519604,
+       53.65950094
+      ],
+      [
+       9.73547454,
+       53.65965195
+      ],
+      [
+       9.73591892,
+       53.65994351
+      ],
+      [
+       9.73609112,
+       53.66002074
+      ],
+      [
+       9.73685049,
+       53.66021166
+      ],
+      [
+       9.73710557,
+       53.66027715
+      ],
+      [
+       9.73736615,
+       53.66029415
+      ],
+      [
+       9.73901107,
+       53.66019655
+      ],
+      [
+       9.7392675,
+       53.66015766
+      ],
+      [
+       9.7394767,
+       53.66010046
+      ],
+      [
+       9.74000162,
+       53.65982154
+      ],
+      [
+       9.74027261,
+       53.65971559
+      ],
+      [
+       9.74057872,
+       53.65964476
+      ],
+      [
+       9.74097298,
+       53.65959585
+      ],
+      [
+       9.74143111,
+       53.65960784
+      ],
+      [
+       9.74297058,
+       53.65975479
+      ],
+      [
+       9.74329157,
+       53.65981608
+      ],
+      [
+       9.74385231,
+       53.65994869
+      ],
+      [
+       9.74464417,
+       53.66021199
+      ],
+      [
+       9.74494985,
+       53.66029755
+      ],
+      [
+       9.74630221,
+       53.6605071
+      ],
+      [
+       9.74660707,
+       53.66053693
+      ],
+      [
+       9.74688894,
+       53.66051657
+      ],
+      [
+       9.74808615,
+       53.66028743
+      ],
+      [
+       9.74919764,
+       53.66001226
+      ],
+      [
+       9.75021002,
+       53.6597217
+      ],
+      [
+       9.75135391,
+       53.65938105
+      ],
+      [
+       9.75165349,
+       53.6593016
+      ],
+      [
+       9.75194059,
+       53.65926087
+      ],
+      [
+       9.75230026,
+       53.65925861
+      ],
+      [
+       9.75752723,
+       53.65928283
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "GmlID": "Baustellen_SH.2",
+    "OBJECTID": 2,
+    "Straßenname": "L106",
+    "Länge_in_m": 1832,
+    "Dauer_der_Bauphase": "2025-11-17 05:00:00 bis 2027-08-20 17:00:00",
+    "Typ_der_Bauphase": "Arbeitsstelle längerer Dauer stationär",
+    "Art_der_Maßnahme": "Erneuerung der Fahrbahn",
+    "Verkehrseinschränkung": "Sonstige Beschänkung",
+    "Betroffene_Fahrtrichtung": "InErfassungsrichtung",
+    "Hinweise_zur_Verkehrsführung": null,
+    "Umleitungsempfehlung": "Westring - Prisdorfer Straße - Hauptstraße - Pinneberger Straße - Esinger Straße - Jürgen-Siemsen-Straße - Wittstocker Straße - Tornescher Weg - Alsenstraße",
+    "Höchstgeschwindigkeit_in_km_h": null,
+    "Verbleibende_Restbreite_in_m": 3.0,
+    "Höhenbeschränkung_in_m": null,
+    "Gewichtsbeschränkung_in_t": null,
+    "Letztes_Aktualisierungsdatum": "2026-03-30 08:58:48",
+    "Fahrbahnquerschnitt": "u2o",
+    "Aktualität": 0
+   }
+  }
+ ]
+}

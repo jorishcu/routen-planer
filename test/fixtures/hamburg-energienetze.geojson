@@ -1,0 +1,25 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "id": "DE.HH.UP_HAMBURGER_ENERGIENETZE_116",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     53.489717524014445,
+     10.208921698226318
+    ]
+   },
+   "properties": {
+    "begin": "2026-05-01",
+    "end": "2026-06-01",
+    "laenge": 80,
+    "ortsteil": "Bergedorf",
+    "strasse": "Weidenbaumsweg",
+    "hausnummer": "1-94"
+   },
+   "srsName": "urn:ogc:def:crs:EPSG::4326"
+  }
+ ]
+}

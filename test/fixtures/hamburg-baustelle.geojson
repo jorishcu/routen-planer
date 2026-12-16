@@ -1,0 +1,39 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "id": "DE.HH.UP_BAUSTELLE_2946101",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     53.48595572252617,
+     10.21010830749697
+    ]
+   },
+   "properties": {
+    "titel": "Vierlandenstraße / Fahrbahnerneuerung",
+    "organisation": "Landesbetrieb Straßen, Brücken und Gewässer",
+    "anlass": "Die Vierlandenstraße weist erhebliche Schäden an Fahrbahn, Nebenflächen und Radverkehrsanlagen auf. Auch Siel‑, Wasser‑ und Energieinfrastruktur müssen erneuert oder erweitert werden. Die Arbeiten erfolgen daher koordiniert durch HW, HNE und den LSBG.\n\nAls gemeinsame INFRACREW‑Maßnahme modernisieren der Landesbetrieb Straßen, Brücken und Gewässer (LSBG), HAMBURG WASSER (HW) und die Hamburger Energienetze (HNE) ab Mai 2026 die Vierlandenstraße zwischen Bergedorfer Straße und dem Bahnübergang Sander Damm. In diesem Zuge werden auch die Haltestellen „Vierlandenstraße“ in beiden Fahrtrichtungen barrierefrei ausgebaut, mit neuen Kasseler Sonderborden hergestellt und zur Verbesserung der Sichtbeziehungen leicht verlegt.\n\nZiel ist es, den Straßenraum, die Leitungsinfrastruktur und die Verkehrssicherheit im gesamten Abschnitt nachhaltig zu verbessern. Die Maßnahme soll voraussichtlich Ende November 2027 abgeschlossen sein.",
+    "umfang": "Die Maßnahme erfolgt in mehreren aufeinander abgestimmten Bauabschnitten. Den Auftakt macht HW mit der Ertüchtigung von Sielschächten vom 4. bis 24. Mai 2026. Daran schließen sich die Arbeiten der HNE an den Stromleitungen im Zeitraum vom 25. Mai bis 3. Juli 2026 an.\n\nDer LSBG beginnt anschließend am 13. Juli 2026 mit dem Straßenbau, der voraussichtlich bis zum 30. November 2027 andauern wird. In diesem Zuge werden die Fahrbahn sowie die Nebenflächen grundhaft erneuert. Zudem entstehen durchgehende, geschützte Radfahrstreifen mit einer Breite von 2,25 Metern. Auch die Gehwege werden barrierefrei neu hergestellt. Ergänzend werden neue Querungshilfen gebaut, die Straßenentwässerung erneuert sowie die öffentliche Beleuchtung modernisiert. Parallel zum Straßenbau ist durch HW im Frühjahr 2027 zudem die Erneuerung einer Wasserleitung vorgesehen.\n\nVerkehrsführung ab 4. Mai\nAb dem 4. Mai 2026 wird in der Vierlandenstraße zwischen Bergedorfer Straße und Sander Damm eine Einbahnstraße in Fahrtrichtung Süden eingerichtet. Für die Gegenrichtung wird die Umleitung U3 über Sander Damm und Weidenbaumsweg ausgeschildert.\n\nAb dem 13. Juli übernimmt der LSBG die bereits eingerichtete Einbahnstraßenregelung und startet mit den Straßenbauarbeiten. Die Verkehrsführung wird im weiteren Verlauf entsprechend dem Bauablauf angepasst. Über die einzelnen Bauphasen sowie die jeweilige Verkehrsführung informiert der LSBG rechtzeitig vor Beginn des Straßenbaus gesondert.",
+    "baubeginn": "04.05.2026",
+    "bauende": "30.11.2027",
+    "letzteaktualisierung": "2026-07-13T16:37:57",
+    "istzugangeingeschraenkt": true,
+    "einschraenkungsbegruendung": "Der Anliegerverkehr bleibt während der gesamten Bauzeit grundsätzlich möglich. Kurzzeitige Einschränkungen einzelner Grundstückszufahrten werden frühzeitig angekündigt und mit den Betroffenen abgestimmt. Für einzelne Bauabschnitte – insbesondere beim Asphalt- und Tragschichteinbau – sind kurzzeitige Vollsperrungen erforderlich. Auch diese werden rechtzeitig angekündigt und möglichst in verkehrsarme Zeiträume gelegt.",
+    "iststoerung": true,
+    "isthotspot": false,
+    "istfreigegeben": true,
+    "mehrwert": "Siel- und Wasserleitungsarbeiten (HW)\n• Ertüchtigung von Sielschächten (04.05. bis 24.5.2026)\n• Erneuerung einer Wasserleitung (Februar bis Mai 2027, parallel zum Straßenbau)\n\nArbeiten am Stromnetz (HNE) vom 25.05. bis 03.07.2026\n• Modernisierung und Erneuerung der Stromtrassen\n• Ausbau der Kabelanlagen zur Sicherstellung einer stabilen Energieversorgung\n\nStraßenbau (LSBG) ab 13.07. bis Ende der Maßnahme\n• Grundhafte Erneuerung der Fahrbahn\n• Neubau der Nebenflächen inklusive barrierefreier Gehwege\n• Einrichtung durchgehender Radfahrstreifen (2,25 m) mit Protektionselementen\n• Bau neuer Querungshilfen\n• Erneuerung der Straßenentwässerung\n• Anpassung und Erneuerung der öffentlichen Beleuchtung",
+    "istoepnveingeschraenkt": true,
+    "oevnveinschraenkungen": "Die Buslinien 124, 223, 327 und 8800 sind betroffen; bei Bedarf werden Ersatzhaltestellen eingerichtet und vor Ort ausgeschildert. Bitte informieren Sie sich auch unter www.hvv.de.",
+    "hatinternetlink": true,
+    "internetlink": "https://lsbg.hamburg.de/downloads/anliegerinformationen",
+    "hatumleitungsbeschreibung": true,
+    "umleitungsbeschreibung": "Ab dem 4. Mai 2026 wird in der Vierlandenstraße zwischen Bergedorfer Straße und Sander Damm eine Einbahnstraße in Fahrtrichtung Süden eingerichtet. Für die Gegenrichtung wird die Umleitung U3 über den Sander Damm und den Weidenbaumsweg ausgeschildert.",
+    "istparkraumeingeschraenkt": false
+   },
+   "srsName": "urn:ogc:def:crs:EPSG::4326"
+  }
+ ]
+}
