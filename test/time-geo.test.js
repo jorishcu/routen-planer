@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseDate, parseRange } from '../server/time.js';
-import { RouteIndex, chunkBboxes, bboxAreaKm2, pointInPolygon, haversineM, simplify } from '../server/geo.js';
+import { parseDate, parseRange } from '../docs/core/time.js';
+import { RouteIndex, chunkBboxes, bboxAreaKm2, pointInPolygon, haversineM, simplify } from '../docs/core/geo.js';
 
 test('Datumsformate der Quellen werden richtig gelesen', () => {
   // Winterzeit: deutsche Ortszeit = UTC+1

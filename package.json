@@ -1,20 +1,17 @@
 {
   "name": "routen-planer",
   "version": "0.1.0",
-  "description": "Pendel-Check: prüft vor der Fahrt, was auf der eigenen Strecke los ist (Sperrungen, Baustellen, Stau, Wetter).",
+  "description": "Pendel-Check: Web-App, die vor der Fahrt prüft, was auf der eigenen Strecke los ist (Sperrungen, Baustellen, Stau, Wetter). Läuft komplett im Browser (GitHub Pages).",
   "type": "module",
   "private": true,
   "engines": {
     "node": ">=20"
   },
   "scripts": {
-    "start": "node server/index.js",
-    "dev": "node --watch server/index.js",
+    "start": "node scripts/serve.mjs",
     "test": "node --test \"test/*.test.js\""
   },
-  "dependencies": {
-    "express": "^4.22.3",
-    "leaflet": "^1.9.4",
-    "undici": "^6.29.2"
+  "devDependencies": {
+    "leaflet": "^1.9.4"
   }
 }

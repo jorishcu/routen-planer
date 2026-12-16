@@ -1,27 +1,34 @@
 // Zugriff auf die TomTom-Schnittstellen (Adresssuche, Routing, Verkehrsmeldungen).
-// Der API-Schlüssel kommt aus der Umgebungsvariable TOMTOM_API_KEY und bleibt auf dem Server.
+// Den API-Schlüssel trägt die Person in der App unter „Einstellungen“ ein; er wird nur in ihrem
+// Browser gespeichert und steht nirgends im Code oder im Repository.
 import { fetchData, SourceError } from './http.js';
 import { chunkBboxes } from './geo.js';
 
-// TOMTOM_BASE_URL nur für Tests ändern (nachgebauter TomTom-Server).
-const BASE = () => process.env.TOMTOM_BASE_URL || 'https://api.tomtom.com';
+let apiKey = '';
+let baseUrl = 'https://api.tomtom.com';
 
-export function tomtomKey() {
-  return process.env.TOMTOM_API_KEY || '';
+export function setTomtomKey(key) {
+  apiKey = String(key || '').trim();
 }
 
+/** Nur für Tests: nachgebauten TomTom-Server verwenden. */
+export function setTomtomBaseUrl(url) {
+  baseUrl = url;
+}
+
+const BASE = () => baseUrl;
+
 export function hasTomtomKey() {
-  return Boolean(tomtomKey());
+  return Boolean(apiKey);
 }
 
 function requireKey() {
-  const key = tomtomKey();
-  if (!key) {
-    const err = new SourceError('Kein TomTom-API-Schlüssel eingerichtet (TOMTOM_API_KEY fehlt).');
+  if (!apiKey) {
+    const err = new SourceError('Kein TomTom-API-Schlüssel eingetragen (siehe „Einstellungen“).');
     err.missingKey = true;
     throw err;
   }
-  return key;
+  return apiKey;
 }
 
 /** Adresssuche. Gibt eine Liste { label, position:[lon,lat], type } zurück. */

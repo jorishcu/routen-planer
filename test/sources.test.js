@@ -3,13 +3,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { parseBaustelle, parseEnergienetze } from '../server/sources/hamburg.js';
-import { parseLineLayer, parseMV, parseFHH, parseDetour, fixHamburgText } from '../server/sources/vbi-nord.js';
-import { parseAutobahnItem, motorwaysOf } from '../server/sources/autobahn.js';
-import { parseWarnings, routeLineForQuery } from '../server/sources/dwd.js';
-import { parseTomtomIncident } from '../server/sources/tomtom.js';
-import { parseRouteResponse } from '../server/tomtom.js';
-import { classifyText } from '../server/incident.js';
+import { parseBaustelle, parseEnergienetze } from '../docs/core/sources/hamburg.js';
+import { parseLineLayer, parseMV, parseFHH, parseDetour, fixHamburgText } from '../docs/core/sources/vbi-nord.js';
+import { parseAutobahnItem, motorwaysOf } from '../docs/core/sources/autobahn.js';
+import { parseWarnings, routeLineForQuery } from '../docs/core/sources/dwd.js';
+import { parseTomtomIncident } from '../docs/core/sources/tomtom.js';
+import { parseRouteResponse } from '../docs/core/tomtom.js';
+import { classifyText } from '../docs/core/incident.js';
 
 const fx = (name) => JSON.parse(fs.readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8'));
 

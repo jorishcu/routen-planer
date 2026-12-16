@@ -67,7 +67,7 @@ export default {
 
   async fetch(route, ctx) {
     if (!hasTomtomKey()) {
-      throw new Error('Kein TomTom-API-Schlüssel eingerichtet (TOMTOM_API_KEY). Ohne ihn fehlen Live-Verkehr und Staumeldungen.');
+      throw new Error('Kein TomTom-API-Schlüssel eingetragen (siehe „Einstellungen“). Ohne ihn fehlen Live-Verkehr und Staumeldungen.');
     }
     const [live, rawIncidents] = await Promise.all([
       calculateRoute(route.waypoints.map((w) => w.position), { traffic: true }),
