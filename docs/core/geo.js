@@ -190,7 +190,7 @@ export class RouteIndex {
           seen.add(i);
           const { dist, t } = pointSegmentDistM(p, this.coords[i], this.coords[i + 1], this.cosLat);
           if (dist < best.dist) {
-            best = { dist, alongM: this.cum[i] + t * (this.cum[i + 1] - this.cum[i]) };
+            best = { dist, alongM: this.cum[i] + t * (this.cum[i + 1] - this.cum[i]), seg: i };
           }
         }
       }
@@ -223,7 +223,9 @@ export class RouteIndex {
         if (prevPt) {
           const seg = haversineM(prevPt, pt);
           lengthM += seg;
-          if (inside && prevInside) overlapM += seg;
+          // Nur Stücke zählen, die in Fahrtrichtung der Strecke verlaufen. Eine Straße, die die
+          // Strecke quert (z. B. eine Brücke über die Autobahn), liegt nur kurz „auf“ ihr.
+          if (inside && prevInside && this.isParallel(prevPt, pt, r.seg)) overlapM += seg;
         }
         prevInside = inside;
         prevPt = pt;
@@ -243,6 +245,15 @@ export class RouteIndex {
       }
     }
     return { distanceM, overlapM, lengthM, alongM };
+  }
+
+  /** Verläuft das Stück a→b ungefähr parallel zum Streckenabschnitt seg (höchstens maxDeg Abweichung)? */
+  isParallel(a, b, seg, maxDeg = 35) {
+    if (seg === undefined || seg === null || !this.coords[seg + 1]) return true;
+    const angle = (p, q) => Math.atan2(q[1] - p[1], (q[0] - p[0]) * this.cosLat);
+    let d = Math.abs(angle(a, b) - angle(this.coords[seg], this.coords[seg + 1])) * (180 / Math.PI);
+    d %= 180;
+    return Math.min(d, 180 - d) <= maxDeg;
   }
 
   /** Anteil der Strecke (0..1), der weiter als toleranceM von einer anderen Linie entfernt ist. */

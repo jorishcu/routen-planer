@@ -47,7 +47,13 @@ test('Meldung auf der Strecke vs. kreuzende Straße', () => {
   assert.ok(along.overlapM > 400, `Überlappung ${along.overlapM}`);
   const crossing = idx.relate({ type: 'LineString', coordinates: [[10.015, 53.495], [10.015, 53.505]] });
   assert.ok(crossing.distanceM < 10); // abgetastet in 15-m-Schritten
-  assert.ok(crossing.overlapM < 80, `Überlappung ${crossing.overlapM}`);
+  assert.ok(crossing.overlapM < 20, `Überlappung ${crossing.overlapM}`);
+  // Kurze Brücke quer über die Strecke (110 m): zählt nicht als gemeinsames Stück
+  const bridge = idx.relate({ type: 'LineString', coordinates: [[10.01, 53.4995], [10.01, 53.5005]] });
+  assert.equal(bridge.overlapM, 0);
+  // Schräg (20°) entlang der Strecke zählt weiter
+  const slant = idx.relate({ type: 'LineString', coordinates: [[10.004, 53.4999], [10.012, 53.50007]] });
+  assert.ok(slant.overlapM > 300, `Überlappung ${slant.overlapM}`);
 });
 
 test('Lange Strecken werden für TomTom in kleine Boxen zerlegt', () => {

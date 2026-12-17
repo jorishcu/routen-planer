@@ -4,8 +4,10 @@ import { RouteIndex, densify, geometryToLines, haversineM } from './geo.js';
 import {
   CATEGORY_LABELS,
   CATEGORY_WEIGHT,
+  currentWindow,
   mentionedStreets,
   normalizeStreet,
+  roadRefs,
   timing,
 } from './incident.js';
 import { sources as allSources } from './sources/index.js';
@@ -30,6 +32,22 @@ function isPointGeometry(g) {
   return g && (g.type === 'Point' || g.type === 'MultiPoint');
 }
 
+const refsOf = (inc) => roadRefs(inc.street, inc.title, ...(inc.roads || []));
+
+/**
+ * Liegt die Meldung nachweislich auf einer anderen Straße als die Strecke?
+ * Beispiel: „K79 · Brückenneubau“ an einer Strecke über die A1 – die K79 führt über die Autobahn.
+ */
+function otherRoadOf(inc, route, { withG = false } = {}) {
+  const routeRefs = new Set((route.roads || []).map((r) => String(r).replace(/\s+/g, '').toUpperCase()));
+  const refs = [...refsOf(inc)];
+  const numbered = refs.filter((r) => r !== 'G');
+  if (routeRefs.size && numbered.length && !numbered.some((r) => routeRefs.has(r))) return numbered[0];
+  // "G" = Gemeindestraße beim LBV.SH. Nur wenn die Meldung die Strecke ohnehin bloß quert.
+  if (withG && !numbered.length && refs.includes('G')) return 'G';
+  return null;
+}
+
 /** Wie liegt eine Meldung zur Strecke? */
 export function relateIncident(inc, route, idx, corridorM) {
   if (inc.relationOverride) return { ...inc.relationOverride, alongM: null, streetHits: [] };
@@ -44,6 +62,12 @@ export function relateIncident(inc, route, idx, corridorM) {
   } else if (r.distanceM <= ON_ROUTE_M + 5) {
     relation = 'kreuzt';
   }
+  // Meldung auf einer anderen Straße, die die Strecke nur kreuzt (z. B. „K79 · Brückenneubau“ über der A1).
+  // Lange gemeinsame Stücke bleiben „auf der Strecke“ – sicher ist sicher.
+  let otherRoad = null;
+  if (relation === 'strecke' && (isPointGeometry(inc.geometry) || r.overlapM < 300)) otherRoad = otherRoadOf(inc, route);
+  else if (relation === 'kreuzt') otherRoad = otherRoadOf(inc, route, { withG: true });
+  if (otherRoad) relation = 'andere';
   if (!relation && inc.pointOnly && streetHits.length && r.distanceM <= STREET_MATCH_MAX_M) relation = 'strasse';
   if (!relation) {
     // Umleitung, die über eine Straße der Strecke führt?
@@ -62,7 +86,13 @@ export function relateIncident(inc, route, idx, corridorM) {
   if (!relation && r.distanceM <= corridorM) relation = 'nahe';
   if (!relation) return null;
   if (inc.category === 'umleitung' && relation !== 'strecke') return null;
-  return { relation, distanceM: Math.round(r.distanceM), alongM: r.alongM === null ? null : Math.round(r.alongM), streetHits };
+  return {
+    relation,
+    distanceM: Math.round(r.distanceM),
+    alongM: r.alongM === null ? null : Math.round(r.alongM),
+    streetHits,
+    ...(otherRoad ? { otherRoad } : {}),
+  };
 }
 
 // ---------- Doppelte Meldungen zusammenfassen ----------
@@ -114,6 +144,10 @@ function sameStreet(a, b) {
 export function canMerge(a, b) {
   if (a.source === b.source) return false;
   if (GROUP_OF[a.category] !== GROUP_OF[b.category]) return false;
+  // Verschiedene Straßen (z. B. A1 und eine Gemeindestraße darüber) sind nie dieselbe Meldung
+  const ra = refsOf(a);
+  const rb = refsOf(b);
+  if (ra.size && rb.size && ![...ra].some((x) => rb.has(x))) return false;
   if (a.category === 'wetter') return a.title === b.title && a.start === b.start;
   const d = geomDistanceM(a.geometry, b.geometry);
   if (d > 250) return false;
@@ -136,7 +170,7 @@ function unionFind(n) {
   return { find, union: (a, b) => (parent[find(a)] = find(b)) };
 }
 
-const RELATION_RANK = { strecke: 5, strasse: 4, umleitung: 3, kreuzt: 2, nahe: 1 };
+const RELATION_RANK = { strecke: 5, strasse: 4, umleitung: 3, kreuzt: 2, andere: 1, nahe: 1 };
 const TIMING_RANK = { aktiv: 2, geplant: 1 };
 
 export function groupIncidents(incidents) {
@@ -157,7 +191,7 @@ export function groupIncidents(incidents) {
 
 function severityOf(group, ctx) {
   const { category, relation, timing: t, start } = group;
-  if (relation === 'nahe' || relation === 'kreuzt') return 'info';
+  if (relation === 'nahe' || relation === 'kreuzt' || relation === 'andere') return 'info';
   if (t === 'geplant') {
     const soon = start && Date.parse(start) - ctx.now < 24 * 3600000;
     return soon && relation !== 'umleitung' ? 'gelb' : 'info';
@@ -222,6 +256,7 @@ function buildGroup(items, ctx) {
     categoryLabel: CATEGORY_LABELS[main.category],
     title: main.title,
     relation: main.rel.relation,
+    otherRoad: main.rel.otherRoad || null,
     distanceM: Math.min(...items.map((i) => i.rel.distanceM)),
     alongM: main.rel.alongM,
     timing: bestTiming,
@@ -331,7 +366,9 @@ export async function runCheck(route, { sources = allSources, now = Date.now(), 
     }
     const rel = relateIncident(inc, route, idx, corridorM);
     if (!rel) continue;
-    relevant.push({ ...inc, timing: t, rel });
+    // Bei einzelnen Zeitfenstern das laufende bzw. nächste Fenster anzeigen
+    const w = currentWindow(inc, new Date(now));
+    relevant.push({ ...inc, ...(w ? { start: w.start, end: w.end } : {}), timing: t, rel });
   }
   for (const s of statuses) {
     if (s.status === 'ok' || s.status === 'veraltet') s.relevant = relevant.filter((i) => i.source === s.id).length;
@@ -342,8 +379,9 @@ export async function runCheck(route, { sources = allSources, now = Date.now(), 
   const sections = {
     strecke: sortGroups(groups.filter((g) => g.timing === 'aktiv' && (g.relation === 'strecke' || g.relation === 'strasse'))),
     auswirkung: sortGroups(groups.filter((g) => g.timing === 'aktiv' && (g.relation === 'umleitung' || g.relation === 'kreuzt'))),
-    geplant: sortGroups(groups.filter((g) => g.timing === 'geplant' && g.relation !== 'nahe')),
-    nahe: sortGroups(groups.filter((g) => g.relation === 'nahe')),
+    geplant: sortGroups(groups.filter((g) => g.timing === 'geplant' && g.relation !== 'nahe' && g.relation !== 'andere')),
+    // „andere“: auf einer anderen Straße, die die Strecke nur kreuzt (Brücke) – wie „in der Nähe“
+    nahe: sortGroups(groups.filter((g) => g.relation === 'nahe' || g.relation === 'andere')),
   };
 
   // Widersprüche zwischen den Quellen
@@ -360,7 +398,7 @@ export async function runCheck(route, { sources = allSources, now = Date.now(), 
     }
   }
   for (const g of groups) {
-    if (g.relation === 'nahe') continue;
+    if (g.relation === 'nahe' || g.relation === 'andere') continue;
     for (const c of g.conflicts) contradictions.push(`${g.title}: ${c}`);
   }
   if (live && live.deviation !== null && live.deviation > 0.15) {

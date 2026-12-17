@@ -92,6 +92,11 @@ export function explainGroup(g, f) {
     case 'kreuzt':
       where = `Die Stelle kreuzt deine Strecke${along}. Dort kann es beim Queren oder Abbiegen hängen.`;
       break;
+    case 'andere': {
+      const road = g.otherRoad === 'G' ? 'einer Gemeindestraße' : `der ${g.otherRoad}`;
+      where = `Das betrifft ${road} – eine andere Straße, die deine Strecke nur kreuzt${along}, zum Beispiel über eine Brücke. Auf deiner Strecke selbst ist dadurch nichts gesperrt. Wichtig nur, wenn du dort abbiegen willst.`;
+      break;
+    }
     default:
       where = `Die Stelle liegt etwa ${f.km(g.distanceM)} neben deiner Strecke. Direkt betroffen bist du wahrscheinlich nicht.`;
   }
