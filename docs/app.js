@@ -2,6 +2,8 @@
 // Alles läuft im Browser: Strecken und Checks werden auf diesem Gerät gespeichert.
 /* global L */
 import { createService } from './core/service.js';
+import { icon, VERDICT_ICON } from './ui/icons.js';
+import { createMapKit, drawRoute, drawGroups, focusOn, highlight, latLngs, pinHtml } from './ui/map.js';
 
 const svc = createService();
 
@@ -22,59 +24,49 @@ function fmtDate(iso, withTime = true) {
   return new Intl.DateTimeFormat('de-DE', opts).format(new Date(iso));
 }
 
+// Kurz: „18.12., 18:00“ – mit Jahr nur, wenn es nicht dieses Jahr ist
+function fmtShort(iso, withTime = true) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  const sameYear = d.getFullYear() === new Date().getFullYear();
+  const opts = { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit' };
+  if (!sameYear) opts.year = 'numeric';
+  if (withTime) Object.assign(opts, { hour: '2-digit', minute: '2-digit' });
+  return new Intl.DateTimeFormat('de-DE', opts).format(d).replace(/(\d\d\.\d\d)(,|$)/, '$1.$2');
+}
+
 function fmtRelative(iso) {
   if (!iso) return '';
   const diff = (Date.now() - Date.parse(iso)) / 60000;
   if (diff < 1) return 'gerade eben';
   if (diff < 60) return `vor ${Math.round(diff)} min`;
   if (diff < 24 * 60) return `vor ${Math.round(diff / 60)} h`;
-  return fmtDate(iso);
+  return `am ${fmtShort(iso)}`;
 }
 
 const fmtMin = (s) => (s === null || s === undefined ? '–' : `${Math.round(s / 60)} min`);
 const fmtKm = (m) => (m === null || m === undefined ? '–' : m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(1).replace('.', ',')} km`);
+const shortLabel = (s) => String(s || '').split(',')[0].trim();
+const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-function clearMaps() {
-  for (const m of currentMaps) {
-    try {
-      m.stop();
-      m.remove();
-    } catch {
-      /* Karte war schon entfernt */
-    }
-  }
-  currentMaps = [];
-}
+const mapKit = createMapKit({
+  prefs: () => {
+    const s = svc.getSettings();
+    return { mapStyle: s.mapStyle || 'auto', traffic: Boolean(s.traffic), key: s.tomtomKey || '' };
+  },
+  save: (patch) => svc.saveMapSettings(patch),
+  esc,
+});
 
 function makeMap(el) {
-  const map = L.map(el, { scrollWheelZoom: false, zoomAnimation: false, fadeAnimation: false });
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 19,
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>-Mitwirkende',
-  }).addTo(map);
-  map.setView([53.55, 10.0], 10);
-  currentMaps.push(map);
-  return map;
+  const entry = mapKit.create(el);
+  currentMaps.push(entry);
+  return entry.map;
 }
 
-const latLngs = (coords) => coords.map((c) => [c[1], c[0]]);
-
-const SEVERITY_COLOR = { rot: '#c62828', gelb: '#f0a020', info: '#546e7a' };
-
-function drawGroups(map, groups) {
-  const layer = L.featureGroup();
-  for (const g of groups) {
-    if (!g.geometry) continue;
-    const color = SEVERITY_COLOR[g.severity] || SEVERITY_COLOR.info;
-    L.geoJSON(g.geometry, {
-      style: { color, weight: 6, opacity: 0.85 },
-      pointToLayer: (_, latlng) => L.circleMarker(latlng, { radius: 8, color: '#fff', weight: 2, fillColor: color, fillOpacity: 1 }),
-    })
-      .bindPopup(`<b>${esc(g.categoryLabel)}</b><br>${esc(g.title)}`)
-      .addTo(layer);
-  }
-  layer.addTo(map);
-  return layer;
+function clearMaps() {
+  for (const m of currentMaps) m.destroy();
+  currentMaps = [];
 }
 
 function setLoading(btn, loading, text) {
@@ -91,52 +83,65 @@ function setLoading(btn, loading, text) {
 function showError(where, err) {
   if (!where || !where.isConnected) return; // Seite wurde inzwischen gewechselt
   const div = document.createElement('div');
-  div.className = 'error';
+  div.className = 'alert alert-error';
+  div.setAttribute('role', 'alert');
   div.textContent = err.message || String(err);
   where.prepend(div);
+  div.scrollIntoView({ block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' });
   setTimeout(() => div.remove(), 15000);
 }
 
-// ---------- Seiten ----------
+const keyMissingHtml = () =>
+  config.tomtom
+    ? ''
+    : `<div class="alert">${icon('key')}<span>Ohne TomTom-Schlüssel kann die App keine Adressen suchen und keine Routen berechnen.
+       <a href="#/einstellungen">Schlüssel eintragen</a></span></div>`;
 
-async function pageList() {
-  app.innerHTML = '<p class="muted">Lade Strecken …</p>';
+// ---------- Seite: Meine Strecken ----------
+
+function pageList() {
   const routes = svc.listRoutes();
   if (!routes.length) {
     app.innerHTML = `
-      <div class="empty card">
-        <p>Noch keine Strecke angelegt.</p>
-        <a class="btn" href="#/neu">Erste Strecke anlegen</a>
+      <div class="empty">
+        ${icon('route', 'empty-icon')}
+        <h1>Noch keine Strecke</h1>
+        <p class="muted">Lege deinen Arbeitsweg an. Danach prüfst du ihn mit einem Tipp vor jeder Fahrt.</p>
+        <a class="btn btn-primary" href="#/neu">${icon('plus')} Strecke anlegen</a>
       </div>`;
     return;
   }
   app.innerHTML = `
-    <h1>Meine Strecken</h1>
-    ${routes
-      .map((r) => {
-        const lc = r.lastCheck;
-        const from = r.waypoints[0]?.label || '';
-        const to = r.waypoints[r.waypoints.length - 1]?.label || '';
-        return `
-        <a class="card route-card" href="#/strecke/${encodeURIComponent(r.id)}">
-          <span class="dot ${lc ? esc(lc.level) : 'none'}" aria-hidden="true"></span>
-          <span>
-            <h3>${esc(r.name)}</h3>
-            <span class="muted small">${esc(from)} → ${esc(to)} · ${fmtKm(r.lengthM)}, ca. ${fmtMin(r.travelTimeS)}</span><br>
-            <span class="small">${lc ? `${esc(lc.headline)} <span class="muted">(${fmtRelative(lc.checkedAt)})</span>` : '<span class="muted">Noch nicht geprüft</span>'}</span>
-          </span>
-        </a>`;
-      })
-      .join('')}`;
+    <h1 class="page-title">Meine Strecken</h1>
+    <div class="route-list">
+      ${routes
+        .map((r) => {
+          const lc = r.lastCheck;
+          const from = shortLabel(r.waypoints[0]?.label);
+          const to = shortLabel(r.waypoints[r.waypoints.length - 1]?.label);
+          return `
+          <a class="route-card" href="#/strecke/${encodeURIComponent(r.id)}">
+            <span class="lvl-badge lvl-${lc ? esc(lc.level) : 'none'}">${icon(lc ? VERDICT_ICON[lc.level] || 'unknown' : 'route')}</span>
+            <span class="rc-body">
+              <span class="rc-name">${esc(r.name)}</span>
+              <span class="rc-sub">${esc(from)} → ${esc(to)} · ${fmtKm(r.lengthM)}</span>
+              <span class="rc-status">${lc ? `${esc(lc.headline)} · <span class="muted">${fmtRelative(lc.checkedAt)}</span>` : '<span class="muted">Noch nicht geprüft</span>'}</span>
+            </span>
+            ${icon('chevron', 'rc-chevron')}
+          </a>`;
+        })
+        .join('')}
+    </div>
+    <a class="btn btn-ghost btn-block" href="#/neu">${icon('plus')} Neue Strecke</a>`;
 }
 
-// --- Strecke anlegen / bearbeiten ---
+// ---------- Seite: Strecke anlegen / bearbeiten ----------
 
-async function pageEditor(id) {
-  let route = null;
-  if (id) route = svc.getRoute(id);
+const CORRIDORS = [100, 200, 300, 500, 1000];
+
+function pageEditor(id) {
+  const route = id ? svc.getRoute(id) : null;
   const state = {
-    name: route?.name || '',
     corridorM: route?.corridorM || 300,
     waypoints: route
       ? route.waypoints.map((w) => ({ ...w, query: w.label }))
@@ -147,64 +152,106 @@ async function pageEditor(id) {
     active: 0,
     preview: route ? { coords: route.coords, lengthM: route.lengthM, travelTimeS: route.travelTimeS, streets: route.streets } : null,
   };
+  const backHref = route ? `#/strecke/${encodeURIComponent(route.id)}` : '#/';
 
   app.innerHTML = `
-    <h1>${route ? 'Strecke bearbeiten' : 'Neue Strecke'}</h1>
-    ${config.tomtom ? '' : '<div class="error">Es ist noch kein TomTom-Schlüssel eingetragen. Ohne ihn können keine Adressen gesucht und keine Routen berechnet werden. <a href="#/einstellungen">Zu den Einstellungen</a></div>'}
-    <div class="card">
-      <label for="name">Name der Strecke</label>
-      <input id="name" type="text" maxlength="80" placeholder="z. B. Arbeitsweg morgens" value="${esc(state.name)}">
-      <label>Start, Zwischenziele und Ziel</label>
-      <p class="muted small">Adresse eintippen und aus der Liste wählen – oder ein Feld anklicken und dann auf die Karte tippen.
-      Mit Zwischenzielen legst du fest, über welche Straßen du wirklich fährst.</p>
-      <div id="wps"></div>
-      <div class="btn-row">
-        <button class="btn btn-secondary btn-small" id="add-via" type="button">+ Zwischenziel</button>
-        <button class="btn btn-secondary btn-small" id="reverse" type="button">⇅ Richtung umdrehen (Rückweg)</button>
+    <a class="back" href="${backHref}">${icon('back')} Zurück</a>
+    <h1 class="page-title">${route ? 'Strecke bearbeiten' : 'Neue Strecke'}</h1>
+    ${keyMissingHtml()}
+    <section class="card">
+      <label class="field-label" for="name">Name</label>
+      <input id="name" type="text" maxlength="80" placeholder="z. B. Arbeitsweg morgens" value="${esc(route?.name || '')}">
+
+      <div class="field-label">Strecke</div>
+      <div id="wps" class="wps"></div>
+      <div class="text-actions">
+        <button class="btn-text" id="add-via" type="button">${icon('plus')} Zwischenziel</button>
+        <button class="btn-text" id="reverse" type="button">${icon('swap')} Rückweg</button>
       </div>
-      <label for="corridor">Wie weit neben der Strecke sollen Meldungen angezeigt werden?</label>
-      <select id="corridor">
-        ${[100, 200, 300, 500, 1000]
-          .map((v) => `<option value="${v}" ${v === state.corridorM ? 'selected' : ''}>${v} m</option>`)
-          .join('')}
-      </select>
+      <p class="hint">Adresse eintippen oder ein Feld antippen und dann auf die Karte tippen. Zwischenziele legen fest, über welche Straßen du fährst.</p>
+    </section>
+
+    <div id="map" class="map map-editor"></div>
+    <div id="preview-info" class="preview-info" aria-live="polite"></div>
+
+    <section class="card">
+      <div class="field-label">Meldungen neben der Strecke zeigen bis</div>
+      <div class="segmented" role="radiogroup" aria-label="Abstand zur Strecke">
+        ${CORRIDORS.map(
+          (v) => `<label><input type="radio" name="corridor" value="${v}" ${v === state.corridorM ? 'checked' : ''}><span>${v < 1000 ? `${v} m` : '1 km'}</span></label>`
+        ).join('')}
+      </div>
+    </section>
+
+    <div class="form-actions">
+      <button class="btn btn-primary" id="save" type="button">${route ? 'Speichern' : 'Strecke speichern'}</button>
+      <a class="btn btn-ghost" href="${backHref}">Abbrechen</a>
     </div>
-    <div id="map" class="map"></div>
-    <div id="preview-info"></div>
-    <div class="btn-row">
-      <button class="btn btn-secondary" id="calc" type="button">Route berechnen</button>
-      <button class="btn" id="save" type="button">Speichern</button>
-      <a class="btn btn-secondary" href="${route ? `#/strecke/${encodeURIComponent(route.id)}` : '#/'}">Abbrechen</a>
-    </div>`;
+    ${route ? `<button class="btn-text danger delete-route" id="del" type="button">${icon('trash')} Strecke löschen</button>` : ''}`;
 
   const map = makeMap(document.getElementById('map'));
   let routeLayer = null;
   let markers = [];
+  let previewSeq = 0;
+  let previewTimer;
 
-  function drawState() {
+  function drawState(fit = true) {
     for (const m of markers) m.remove();
     markers = state.waypoints
       .map((w, i) => {
         if (!w.position) return null;
-        const tag = i === 0 ? 'S' : i === state.waypoints.length - 1 ? 'Z' : String(i);
+        const last = i === state.waypoints.length - 1;
+        const tag = i === 0 ? 'A' : last ? 'B' : String(i);
         return L.marker([w.position[1], w.position[0]], {
-          icon: L.divIcon({ className: '', html: `<div class="wp-tag" style="width:28px;height:28px;border-radius:50%;background:#1f4e79;color:#fff;display:grid;place-items:center;font-weight:700;border:2px solid #fff">${tag}</div>`, iconSize: [28, 28], iconAnchor: [14, 14] }),
+          icon: L.divIcon({ className: '', html: `<div class="wp-marker ${i === 0 ? 'start' : last ? 'ziel' : ''}">${tag}</div>`, iconSize: [28, 28], iconAnchor: [14, 14] }),
+          keyboard: false,
         }).addTo(map);
       })
       .filter(Boolean);
     if (routeLayer) routeLayer.remove();
     routeLayer = null;
     if (state.preview?.coords?.length) {
-      routeLayer = L.polyline(latLngs(state.preview.coords), { color: '#2f6fab', weight: 6, opacity: 0.85 }).addTo(map);
-      map.fitBounds(routeLayer.getBounds(), { padding: [20, 20], animate: false });
-    } else if (markers.length) {
-      map.fitBounds(L.featureGroup(markers).getBounds(), { padding: [40, 40], maxZoom: 15, animate: false });
+      routeLayer = drawRoute(map, state.preview.coords, { endpoints: false });
+      if (fit) map.fitBounds(routeLayer.getBounds(), { padding: [28, 28], animate: false });
+    } else if (markers.length && fit) {
+      map.fitBounds(L.featureGroup(markers).getBounds(), { padding: [48, 48], maxZoom: 15, animate: false });
     }
     const info = document.getElementById('preview-info');
     info.innerHTML = state.preview
-      ? `<div class="card"><b>${fmtKm(state.preview.lengthM)}</b>, ca. <b>${fmtMin(state.preview.travelTimeS)}</b> ohne Verkehr<br>
-         <span class="muted small">Über: ${esc((state.preview.streets || []).join(' → ') || '–')}</span></div>`
+      ? `<div class="preview">
+           <span><b>${fmtKm(state.preview.lengthM)}</b> · ca. <b>${fmtMin(state.preview.travelTimeS)}</b> ohne Verkehr</span>
+           ${state.preview.streets?.length ? `<span class="muted small">über ${esc(state.preview.streets.join(' → '))}</span>` : ''}
+         </div>`
       : '';
+  }
+
+  // Sobald alle Punkte feststehen, wird die Route automatisch berechnet.
+  function schedulePreview() {
+    clearTimeout(previewTimer);
+    const info = document.getElementById('preview-info');
+    if (state.waypoints.some((w) => !w.position)) return;
+    if (!config.tomtom) return;
+    info.innerHTML = '<div class="preview muted"><span class="spinner dark"></span> Route wird berechnet …</div>';
+    previewTimer = setTimeout(async () => {
+      const my = ++previewSeq;
+      try {
+        const p = await svc.previewRoute(state.waypoints.map((w) => ({ label: w.label, position: w.position })));
+        if (my !== previewSeq || !info.isConnected) return;
+        state.preview = p;
+        drawState();
+      } catch (err) {
+        if (my !== previewSeq || !info.isConnected) return;
+        info.innerHTML = '';
+        showError(info, err);
+      }
+    }, 250);
+  }
+
+  function changed() {
+    state.preview = null;
+    renderWaypoints();
+    drawState();
+    schedulePreview();
   }
 
   function renderWaypoints() {
@@ -212,14 +259,14 @@ async function pageEditor(id) {
     box.innerHTML = state.waypoints
       .map((w, i) => {
         const last = i === state.waypoints.length - 1;
-        const tag = i === 0 ? 'S' : last ? 'Z' : String(i);
+        const tag = i === 0 ? 'A' : last ? 'B' : String(i);
         const ph = i === 0 ? 'Start' : last ? 'Ziel' : `Zwischenziel ${i}`;
         const removable = i > 0 && !last;
         return `
         <div class="wp-row ${state.active === i ? 'active' : ''}" data-i="${i}">
-          <span class="wp-tag">${tag}</span>
-          <input type="search" autocomplete="off" placeholder="${ph}" value="${esc(w.query)}" aria-label="${ph}">
-          ${removable ? `<button class="icon-btn" type="button" data-remove="${i}" title="Entfernen">✕</button>` : ''}
+          <span class="wp-tag ${i === 0 ? 'start' : last ? 'ziel' : ''}">${tag}</span>
+          <input type="search" autocomplete="off" enterkeyhint="search" placeholder="${ph}" value="${esc(w.query)}" aria-label="${ph}">
+          ${removable ? `<button class="icon-btn" type="button" data-remove="${i}" aria-label="Zwischenziel entfernen">${icon('close')}</button>` : ''}
           <ul class="suggestions" hidden></ul>
         </div>`;
       })
@@ -250,17 +297,17 @@ async function pageEditor(id) {
           const results = await svc.geocode(q);
           if (my !== seq) return;
           list.innerHTML = results.length
-            ? results.map((r, k) => `<li tabindex="0" data-k="${k}">${esc(r.label)}</li>`).join('')
+            ? results.map((r, k) => `<li tabindex="0" data-k="${k}">${icon('pin')}<span>${esc(r.label)}</span></li>`).join('')
             : '<li class="muted">Nichts gefunden</li>';
           list.hidden = false;
           list.querySelectorAll('li[data-k]').forEach((li) => {
             const pick = () => {
               const r = results[Number(li.dataset.k)];
               state.waypoints[i] = { label: r.label, position: r.position, query: r.label };
-              state.preview = null;
               list.hidden = true;
-              renderWaypoints();
-              drawState();
+              const nextEmpty = state.waypoints.findIndex((w) => !w.position);
+              if (nextEmpty >= 0) state.active = nextEmpty;
+              changed();
             };
             li.addEventListener('click', pick);
             li.addEventListener('keydown', (e) => e.key === 'Enter' && pick());
@@ -275,23 +322,21 @@ async function pageEditor(id) {
     row.querySelector('[data-remove]')?.addEventListener('click', () => {
       state.waypoints.splice(i, 1);
       state.active = Math.min(state.active, state.waypoints.length - 1);
-      state.preview = null;
-      renderWaypoints();
-      drawState();
+      changed();
     });
   }
 
   map.on('click', (e) => {
     const i = state.active;
     const pos = [Number(e.latlng.lng.toFixed(6)), Number(e.latlng.lat.toFixed(6))];
-    const label = `Punkt auf Karte (${pos[1].toFixed(5)}, ${pos[0].toFixed(5)})`;
+    const label = `Punkt auf der Karte (${pos[1].toFixed(5)}, ${pos[0].toFixed(5)})`;
     state.waypoints[i] = { label, position: pos, query: label };
-    state.preview = null;
-    // nächstes leeres Feld aktivieren
     const nextEmpty = state.waypoints.findIndex((w) => !w.position);
     if (nextEmpty >= 0) state.active = nextEmpty;
+    state.preview = null;
     renderWaypoints();
-    drawState();
+    drawState(false);
+    schedulePreview();
   });
 
   document.getElementById('add-via').addEventListener('click', () => {
@@ -301,333 +346,493 @@ async function pageEditor(id) {
     state.preview = null;
     renderWaypoints();
     drawState();
+    document.querySelector(`.wp-row[data-i="${state.active}"] input`)?.focus();
   });
   document.getElementById('reverse').addEventListener('click', () => {
     state.waypoints.reverse();
-    state.preview = null;
     const nameInput = document.getElementById('name');
     if (nameInput.value && !/rückweg/i.test(nameInput.value)) nameInput.value = `${nameInput.value} (Rückweg)`;
-    renderWaypoints();
-    drawState();
+    changed();
   });
 
   function collect() {
-    state.name = document.getElementById('name').value.trim();
-    state.corridorM = Number(document.getElementById('corridor').value);
     const missing = state.waypoints.findIndex((w) => !w.position);
-    if (missing >= 0) throw new Error(missing === 0 ? 'Bitte einen Start wählen.' : missing === state.waypoints.length - 1 ? 'Bitte ein Ziel wählen.' : `Bitte Zwischenziel ${missing} wählen oder entfernen.`);
+    if (missing >= 0)
+      throw new Error(
+        missing === 0 ? 'Bitte einen Start wählen.' : missing === state.waypoints.length - 1 ? 'Bitte ein Ziel wählen.' : `Bitte Zwischenziel ${missing} wählen oder entfernen.`
+      );
     return state.waypoints.map((w) => ({ label: w.label, position: w.position }));
   }
-
-  document.getElementById('calc').addEventListener('click', async (e) => {
-    const btn = e.currentTarget;
-    try {
-      const waypoints = collect();
-      setLoading(btn, true, 'Berechne …');
-      state.preview = await svc.previewRoute(waypoints);
-      drawState();
-    } catch (err) {
-      showError(app, err);
-    } finally {
-      setLoading(btn, false);
-    }
-  });
 
   document.getElementById('save').addEventListener('click', async (e) => {
     const btn = e.currentTarget;
     try {
       const waypoints = collect();
-      if (!state.name) throw new Error('Bitte einen Namen für die Strecke eingeben.');
+      const name = document.getElementById('name').value.trim();
+      if (!name) throw new Error('Bitte einen Namen für die Strecke eingeben.');
+      const corridorM = Number(document.querySelector('input[name="corridor"]:checked')?.value || 300);
       setLoading(btn, true, 'Speichere …');
-      const body = { name: state.name, corridorM: state.corridorM, waypoints };
-      const saved = route
-        ? await svc.updateRoute(route.id, body)
-        : await svc.createRoute(body);
+      const body = { name, corridorM, waypoints };
+      const saved = route ? await svc.updateRoute(route.id, body) : await svc.createRoute(body);
       location.hash = `#/strecke/${encodeURIComponent(saved.id)}`;
     } catch (err) {
-      showError(app, err);
+      showError(btn.closest('.form-actions'), err);
       setLoading(btn, false);
     }
+  });
+
+  document.getElementById('del')?.addEventListener('click', () => {
+    if (!confirm(`Strecke „${route.name}“ wirklich löschen?`)) return;
+    svc.deleteRoute(route.id);
+    location.hash = '#/';
   });
 
   renderWaypoints();
   drawState();
 }
 
-// --- Strecke ansehen und prüfen ---
+// ---------- Seite: Strecke ansehen und prüfen ----------
 
 const RELATION_TEXT = {
-  strecke: 'auf deiner Strecke',
-  strasse: 'auf einer Straße deiner Strecke (genaue Lage unsicher)',
+  strecke: 'Auf deiner Strecke',
+  strasse: 'Auf einer Straße deiner Strecke (genaue Lage unsicher)',
   umleitung: 'Umleitung über deine Strecke',
-  kreuzt: 'kreuzt deine Strecke',
-  nahe: 'neben der Strecke',
+  kreuzt: 'Kreuzt deine Strecke',
+  nahe: 'Neben der Strecke',
 };
 
 const STATUS_TEXT = { ok: 'OK', fehler: 'Ausgefallen', veraltet: 'Veraltet?', uebersprungen: 'Nicht zuständig' };
 
-function groupHtml(g) {
+function whereText(g) {
   let where = RELATION_TEXT[g.relation] || '';
   if (g.relation === 'nahe' || g.relation === 'umleitung' || g.relation === 'strasse') where += ` · ${fmtKm(g.distanceM)} entfernt`;
-  if (g.alongM !== null && g.alongM !== undefined) where += ` · nach ${fmtKm(g.alongM)}`;
-  const when =
-    g.timing === 'geplant'
-      ? `Geplant ab ${fmtDate(g.start)}${g.end ? ` bis ${fmtDate(g.end)}` : ''}`
-      : `${g.start ? `Seit ${fmtDate(g.start, false)}` : 'Aktuell'}${g.end ? ` · bis ${fmtDate(g.end)}` : ''}`;
-  const srcNames = [...new Set(g.items.map((i) => i.sourceLabel))];
+  if (g.alongM !== null && g.alongM !== undefined && g.relation !== 'nahe') where += ` · nach ${fmtKm(g.alongM)}`;
+  return where;
+}
+
+function whenText(g) {
+  if (g.timing === 'geplant') return `Geplant ab ${fmtShort(g.start)}${g.end ? ` bis ${fmtShort(g.end)}` : ''}`;
+  if (g.end) return `Bis ${fmtShort(g.end)}`;
+  if (g.start) return `Seit ${fmtShort(g.start, false)}`;
+  return 'Aktuell';
+}
+
+function popupHtml(g) {
   return `
-  <div class="card inc ${esc(g.severity)}">
-    <div class="head">
-      <h3>${esc(g.title)}</h3>
-      <span class="chip ${esc(g.category)}">${esc(g.categoryLabel)}</span>
-    </div>
-    <div class="meta">${esc(where)}</div>
-    <div class="meta">${esc(when)}${g.delaySeconds ? ` · Verzögerung ca. ${fmtMin(g.delaySeconds)}` : ''}</div>
-    <div class="meta">Quelle${srcNames.length > 1 ? 'n' : ''}: <b>${esc(srcNames.join(', '))}</b></div>
-    ${g.notes.length ? `<ul class="notes">${g.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
-    ${g.conflicts.map((c) => `<div class="conflict">⚠ ${esc(c)}</div>`).join('')}
-    <details>
-      <summary>Details je Quelle</summary>
+    <div class="pop">
+      <div class="pop-cat sev-${esc(g.severity)}">${esc(g.categoryLabel)}</div>
+      <div class="pop-title">${esc(g.title)}</div>
+      <div class="pop-meta">${esc(whenText(g))}</div>
+      <button type="button" class="pop-btn" data-goto="${esc(g._i)}">Details ansehen</button>
+    </div>`;
+}
+
+function incHtml(g) {
+  const srcNames = [...new Set(g.items.map((i) => i.sourceLabel))];
+  const planned = g.timing === 'geplant' ? 'is-planned' : '';
+  const canFocus = Boolean(g.geometry);
+  return `
+  <article class="inc sev-${esc(g.severity)}" data-key="${esc(g.key)}" data-idx="${g._i}">
+    <button type="button" class="inc-main" ${canFocus ? 'data-focus' : 'disabled'} aria-label="${esc(`${g.categoryLabel}: ${g.title}`)}${canFocus ? ' – auf der Karte zeigen' : ''}">
+      ${pinHtml(g.category, g.severity, `small ${planned}`)}
+      <span class="inc-body">
+        <span class="inc-cat">${esc(g.categoryLabel)}${g.delaySeconds ? ` · <b>+${fmtMin(g.delaySeconds)}</b>` : ''}</span>
+        <span class="inc-title">${esc(g.title)}</span>
+        <span class="inc-meta">${esc(whereText(g))}</span>
+        <span class="inc-meta">${esc(whenText(g))} · ${esc(srcNames.join(', '))}</span>
+      </span>
+      ${canFocus ? `<span class="inc-go" title="Auf der Karte zeigen">${icon('focus')}</span>` : ''}
+    </button>
+    ${g.notes.length ? `<ul class="inc-notes">${g.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
+    ${g.conflicts.map((c) => `<div class="inc-conflict">${icon('warn')}<span>${esc(c)}</span></div>`).join('')}
+    <details class="inc-details">
+      <summary>Details &amp; Quellen${srcNames.length > 1 ? ` (${srcNames.length})` : ''}</summary>
       ${g.items
         .map(
           (i) => `
         <div class="src-item">
-          <b>${esc(i.sourceLabel)}</b> – ${esc(i.categoryLabel)}<br>
-          ${esc(i.title)}
-          ${i.description ? `<div>${esc(i.description)}</div>` : ''}
-          ${i.longText ? `<div class="muted small">${esc(i.longText)}</div>` : ''}
+          <div class="src-head"><b>${esc(i.sourceLabel)}</b><span class="tag">${esc(i.categoryLabel)}</span></div>
+          <div>${esc(i.title)}</div>
+          ${i.description ? `<div class="src-text">${esc(i.description)}</div>` : ''}
+          ${i.longText ? `<div class="src-text muted">${esc(i.longText)}</div>` : ''}
           <dl>
             ${i.start ? `<dt>Beginn</dt><dd>${fmtDate(i.start)}</dd>` : ''}
             ${i.end ? `<dt>Ende</dt><dd>${fmtDate(i.end)}</dd>` : ''}
-            <dt>Stand der Meldung</dt><dd>${i.updated ? fmtDate(i.updated) : 'nicht angegeben'}</dd>
+            <dt>Stand</dt><dd>${i.updated ? fmtDate(i.updated) : 'nicht angegeben'}</dd>
             ${Object.entries(i.details || {}).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}
           </dl>
-          ${/^https?:\/\//i.test(i.link || '') ? `<a href="${esc(i.link)}" target="_blank" rel="noopener noreferrer">Weitere Infos der Quelle</a>` : ''}
+          ${/^https?:\/\//i.test(i.link || '') ? `<a class="src-link" href="${esc(i.link)}" target="_blank" rel="noopener noreferrer">Mehr bei der Quelle ${icon('external')}</a>` : ''}
         </div>`
         )
         .join('')}
     </details>
-  </div>`;
+  </article>`;
 }
 
-function sectionHtml(title, list, emptyText) {
-  return `<h2>${esc(title)} (${list.length})</h2>${list.length ? list.map(groupHtml).join('') : `<p class="muted">${esc(emptyText)}</p>`}`;
+function sectionHtml(title, list) {
+  if (!list.length) return '';
+  return `<section class="inc-section"><h3 class="section-title">${esc(title)} <span class="count">${list.length}</span></h3>${list.map(incHtml).join('')}</section>`;
 }
 
-function resultHtml(c) {
+function statusHtml(c, running = false) {
+  const runBtn = `<button class="btn btn-primary btn-block" id="run" type="button" ${running ? 'disabled' : ''}>${icon('refresh')} ${c ? 'Erneut prüfen' : 'Jetzt prüfen'}</button>`;
+  if (!c) {
+    return `
+      <section class="status lvl-none">
+        <div class="status-top">
+          <span class="status-icon">${icon('route')}</span>
+          <div><h2>Noch nicht geprüft</h2><p class="status-time">Ein Tipp genügt – die App fragt alle Quellen ab.</p></div>
+        </div>
+        ${runBtn}
+      </section>`;
+  }
   const v = c.verdict;
   const live = c.live;
   return `
-    <div class="verdict ${esc(v.level)}">
-      <h2>${esc(v.headline)}</h2>
-      <div class="small">Geprüft am ${fmtDate(c.checkedAt)} (${fmtRelative(c.checkedAt)})</div>
-      ${v.reasons.length ? `<ul>${v.reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>` : ''}
-    </div>
-    ${
-      live
-        ? `<div class="live">
-        <div>Fahrzeit jetzt<b>${fmtMin(live.travelTimeS)}</b></div>
-        <div>Verzögerung<b>${fmtMin(live.trafficDelayS)}</b></div>
-        <div>Normal (ohne Verkehr)<b>${fmtMin(live.noTrafficTimeS)}</b></div>
-        <div>Route laut TomTom<b>${live.deviation === null ? '–' : live.deviation > 0.15 ? 'weicht ab' : 'wie gewohnt'}</b></div>
-      </div>`
-        : '<p class="muted small">Keine Live-Fahrzeit (TomTom nicht verfügbar).</p>'
-    }
-    ${
-      c.contradictions.length
-        ? `<div class="contradictions"><b>Widersprüche zwischen den Quellen</b><ul>${c.contradictions.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>`
-        : ''
-    }
-    ${sectionHtml('Auf deiner Strecke', c.sections.strecke, 'Keine Meldungen direkt auf der Strecke.')}
-    ${c.sections.auswirkung.length ? sectionHtml('Kann deine Strecke beeinflussen', c.sections.auswirkung, '') : ''}
-    ${sectionHtml(`Geplant (nächste ${c.lookaheadDays} Tage)`, c.sections.geplant, 'Keine geplanten Maßnahmen gefunden.')}
-    ${sectionHtml(`In der Nähe (bis ${c.corridorM} m)`, c.sections.nahe, 'Nichts in der Nähe.')}
-    <h2>Abgefragte Quellen</h2>
-    <div class="table-wrap"><table>
-      <thead><tr><th>Quelle</th><th>Status</th></tr></thead>
-      <tbody>
-        ${c.sources
-          .map((s) => {
-            const stand = s.dataUpdated ? `Stand ${fmtDate(s.dataUpdated)}` : s.fetchedAt ? `abgerufen ${fmtDate(s.fetchedAt)}` : '';
-            const hits = s.status === 'ok' || s.status === 'veraltet' ? `${s.relevant ?? 0} von ${s.count ?? 0} Meldungen passen` : '';
-            return `<tr>
-          <td>${esc(s.label)}</td>
-          <td><span class="status ${esc(s.status)}">${esc(STATUS_TEXT[s.status] || s.status)}</span>
-            <div class="small muted">${esc([stand, hits].filter(Boolean).join(' · '))}</div>
-            ${s.message ? `<div class="small">${esc(s.message)}</div>` : ''}</td>
-        </tr>`;
-          })
-          .join('')}
-      </tbody>
-    </table></div>
-    <p class="muted small">„x von y Meldungen passen“: y Meldungen hat die Quelle im Umkreis geliefert, x davon betreffen deine Strecke oder liegen nah dran.</p>`;
+    <section class="status lvl-${esc(v.level)}">
+      <div class="status-top">
+        <span class="status-icon">${icon(VERDICT_ICON[v.level] || 'unknown')}</span>
+        <div>
+          <h2>${esc(v.headline)}</h2>
+          <p class="status-time">Geprüft ${esc(fmtRelative(c.checkedAt))} · ${fmtDate(c.checkedAt)}</p>
+        </div>
+      </div>
+      ${v.reasons.length ? `<ul class="status-reasons">${v.reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>` : ''}
+      ${
+        live
+          ? `<div class="stats">
+              <div><span>Fahrzeit jetzt</span><b>${fmtMin(live.travelTimeS)}</b></div>
+              <div><span>Verzögerung</span><b class="${live.trafficDelayS >= 60 ? 'is-late' : ''}">${live.trafficDelayS >= 60 ? '+' : ''}${fmtMin(live.trafficDelayS)}</b></div>
+              <div><span>Ohne Verkehr</span><b>${fmtMin(live.noTrafficTimeS)}</b></div>
+            </div>
+            ${live.deviation !== null && live.deviation > 0.15 ? '<p class="status-note">TomTom schlägt heute eine andere Route vor (lila gestrichelt auf der Karte).</p>' : ''}`
+          : `<p class="status-note">Keine Live-Fahrzeit: ${config.tomtom ? 'TomTom hat nicht geantwortet.' : 'dafür braucht es einen TomTom-Schlüssel.'}</p>`
+      }
+      ${runBtn}
+    </section>`;
 }
 
-async function pageRoute(id, checkIndex = null) {
-  app.innerHTML = '<p class="muted">Lade Strecke …</p>';
+function sourcesHtml(c) {
+  const used = c.sources.filter((s) => s.status !== 'uebersprungen');
+  const ok = used.filter((s) => s.status === 'ok').length;
+  const bad = used.length - ok;
+  return `
+    <details class="card fold" ${bad ? 'open' : ''}>
+      <summary>
+        <span class="fold-title">Quellen</span>
+        <span class="fold-sub ${bad ? 'is-bad' : ''}">${ok} von ${used.length} OK${bad ? ` · ${bad} mit Problem` : ''}</span>
+      </summary>
+      <ul class="src-list">
+        ${c.sources
+          .map((s) => {
+            const stand = s.dataUpdated ? `Stand ${fmtShort(s.dataUpdated)}` : s.fetchedAt ? `abgerufen ${fmtShort(s.fetchedAt)}` : '';
+            const hits = s.status === 'ok' || s.status === 'veraltet' ? `${s.relevant ?? 0} von ${s.count ?? 0} Meldungen betreffen dich` : '';
+            return `<li>
+              <span class="badge st-${esc(s.status)}">${esc(STATUS_TEXT[s.status] || s.status)}</span>
+              <span class="src-body"><b>${esc(s.label)}</b>
+                <span class="muted small">${esc([stand, hits].filter(Boolean).join(' · '))}</span>
+                ${s.message ? `<span class="small src-msg">${esc(s.message)}</span>` : ''}
+              </span>
+            </li>`;
+          })
+          .join('')}
+      </ul>
+    </details>`;
+}
+
+function reportsHtml(c) {
+  const s = c.sections;
+  const total = s.strecke.length + s.auswirkung.length + s.geplant.length + s.nahe.length;
+  const contra = c.contradictions.length
+    ? `<div class="callout callout-purple">${icon('warn')}<div><b>Quellen widersprechen sich</b><ul>${c.contradictions
+        .map((x) => `<li>${esc(x)}</li>`)
+        .join('')}</ul></div></div>`
+    : '';
+  if (!total) {
+    return `${contra}<div class="card empty-small">${icon('check')}<span>Keine Meldungen auf oder neben deiner Strecke.</span></div>`;
+  }
+  return `
+    ${contra}
+    <p class="hint list-hint">${icon('focus')} Tippe auf eine Meldung, um sie auf der Karte zu sehen.</p>
+    ${sectionHtml('Auf deiner Strecke', s.strecke)}
+    ${sectionHtml('Kann dich betreffen', s.auswirkung)}
+    ${sectionHtml(`Geplant (nächste ${c.lookaheadDays} Tage)`, s.geplant)}
+    ${sectionHtml(`In der Nähe (bis ${c.corridorM} m)`, s.nahe)}`;
+}
+
+function historyHtml(route, current) {
+  const list = svc.listChecks(route.id);
+  if (!list.length) return '';
+  return `
+    <details class="card fold">
+      <summary><span class="fold-title">Letzte Checks</span><span class="fold-sub">${list.length}</span></summary>
+      <ul class="history">
+        ${list
+          .map(
+            (c, i) => `<li>
+              <a href="#/strecke/${encodeURIComponent(route.id)}${i ? `/check/${i}` : ''}" class="${i === current ? 'is-current' : ''}">
+                <span class="dot lvl-${esc(c.verdict.level)}"></span>
+                <span>${fmtShort(c.checkedAt)}</span>
+                <span class="muted">${esc(c.verdict.headline)}${c.live?.trafficDelayS >= 60 ? ` · +${fmtMin(c.live.trafficDelayS)}` : ''}</span>
+              </a></li>`
+          )
+          .join('')}
+      </ul>
+    </details>`;
+}
+
+const LEGEND = `
+  <div class="legend">
+    <span><i class="sw rot"></i>Behindert</span>
+    <span><i class="sw gelb"></i>Achtung</span>
+    <span><i class="sw info"></i>Hinweis</span>
+    <span><i class="sw plan"></i>Geplant</span>
+  </div>`;
+
+function pageRoute(id, checkIndex = null) {
   const route = svc.getRoute(id);
-  const check = svc.listChecks(id)[checkIndex ?? 0] || null;
-  const from = route.waypoints[0]?.label || '';
-  const to = route.waypoints[route.waypoints.length - 1]?.label || '';
-  const vias = route.waypoints.slice(1, -1).map((w) => w.label);
+  const checks = svc.listChecks(id);
+  const idx = checkIndex ?? 0;
+  let check = checks[idx] || null;
+  const isOld = checkIndex !== null && checkIndex > 0;
+  const from = shortLabel(route.waypoints[0]?.label);
+  const to = shortLabel(route.waypoints[route.waypoints.length - 1]?.label);
+  const rid = encodeURIComponent(route.id);
 
   app.innerHTML = `
-    <h1>${esc(route.name)}</h1>
-    <p class="muted">${esc(from)} → ${vias.length ? `${esc(vias.join(' → '))} → ` : ''}${esc(to)}<br>
-      ${fmtKm(route.lengthM)}, ca. ${fmtMin(route.travelTimeS)} ohne Verkehr · über ${esc((route.streets || []).join(', ') || '–')}</p>
-    <div class="btn-row">
-      <button class="btn" id="run" type="button">Jetzt prüfen</button>
-      ${route.googleMapsUrl ? `<a class="btn btn-secondary" href="${esc(route.googleMapsUrl)}" target="_blank" rel="noopener">In Google Maps öffnen</a>` : ''}
-      <a class="btn btn-secondary" href="#/strecke/${encodeURIComponent(route.id)}/bearbeiten">Bearbeiten</a>
-      <button class="btn btn-danger" id="del" type="button">Löschen</button>
+    <a class="back" href="#/">${icon('back')} Strecken</a>
+    <div class="route-head">
+      <h1 class="page-title">${esc(route.name)}</h1>
+      <p class="route-sub">${esc(from)} → ${esc(to)} · ${fmtKm(route.lengthM)} · ca. ${fmtMin(route.travelTimeS)}</p>
     </div>
-    <div id="map" class="map"></div>
-    <div id="result">${
-      check
-        ? (checkIndex !== null ? `<p><a href="#/strecke/${encodeURIComponent(route.id)}">← zum neuesten Check</a></p>` : '') + resultHtml(check)
-        : '<div class="card empty">Noch kein Check für diese Strecke. Tippe auf „Jetzt prüfen“.</div>'
-    }</div>
-    <h2>Letzte Checks</h2>
-    <div id="history" class="muted small">Lade …</div>`;
+    ${keyMissingHtml()}
+    <div class="route-layout">
+      <div class="rl-status">
+        ${isOld ? `<div class="alert">${icon('clock')}<span>Du siehst einen älteren Check. <a href="#/strecke/${rid}">Zum neuesten</a></span></div>` : ''}
+        <div id="status">${statusHtml(check)}</div>
+        <div class="chip-actions">
+          ${route.googleMapsUrl ? `<a class="chip-btn" href="${esc(route.googleMapsUrl)}" target="_blank" rel="noopener">${icon('external')} Google Maps</a>` : ''}
+          <a class="chip-btn" href="#/strecke/${rid}/bearbeiten">${icon('edit')} Bearbeiten</a>
+        </div>
+      </div>
+      <div class="rl-map">
+        <div id="map" class="map map-route"></div>
+        ${LEGEND}
+      </div>
+      <div class="rl-list">
+        <div id="reports">${check ? reportsHtml(check) : ''}</div>
+        <div id="sources">${check ? sourcesHtml(check) : ''}</div>
+        <div id="history">${historyHtml(route, idx)}</div>
+      </div>
+    </div>`;
 
-  const map = makeMap(document.getElementById('map'));
-  const line = L.polyline(latLngs(route.coords), { color: '#2f6fab', weight: 6, opacity: 0.8 }).addTo(map);
-  map.fitBounds(line.getBounds(), { padding: [20, 20], animate: false });
-  let incLayer = null;
+  const mapEl = document.getElementById('map');
+  const map = makeMap(mapEl);
+  const line = drawRoute(map, route.coords);
+  map.fitBounds(line.getBounds(), { padding: [24, 24], animate: false });
+
+  let drawn = null;
   let liveLayer = null;
+  const active = { current: null };
+
   function drawCheck(c) {
-    if (incLayer) incLayer.remove();
+    if (drawn) drawn.layer.remove();
     if (liveLayer) liveLayer.remove();
+    drawn = null;
+    liveLayer = null;
+    active.current = null;
     if (!c) return;
     const all = [...c.sections.strecke, ...c.sections.auswirkung, ...c.sections.geplant, ...c.sections.nahe];
-    incLayer = drawGroups(map, all);
-    if (c.live?.coords) {
-      liveLayer = L.polyline(latLngs(c.live.coords), { color: '#6a1b9a', weight: 4, dashArray: '8 8' })
+    // Wichtiges zuletzt zeichnen, damit es oben liegt
+    const order = { info: 0, gelb: 1, rot: 2 };
+    drawn = drawGroups(map, all.slice().sort((a, b) => (order[a.severity] ?? 0) - (order[b.severity] ?? 0)), { popupHtml });
+    for (const [key, hit] of drawn.index) {
+      hit.marker.on('click', () => {
+        highlight(hit, active);
+        markCard(key);
+      });
+    }
+    if (c.live?.coords && c.live.deviation > 0.15) {
+      liveLayer = L.polyline(latLngs(c.live.coords), { color: '#7c3aed', weight: 4, dashArray: '8 8' })
         .bindPopup('Heutige Route laut TomTom')
         .addTo(map);
     }
   }
+
+  // Gruppen durchnummerieren, damit Karte und Liste sich finden
+  function numberGroups(c) {
+    if (!c) return;
+    let n = 0;
+    for (const k of ['strecke', 'auswirkung', 'geplant', 'nahe']) for (const g of c.sections[k]) g._i = n++;
+  }
+
+  function markCard(key) {
+    document.querySelectorAll('.inc.is-active').forEach((el) => el.classList.remove('is-active'));
+    const card = [...document.querySelectorAll('.inc')].find((el) => el.dataset.key === key);
+    card?.classList.add('is-active');
+    return card;
+  }
+
+  // Meldung in der Liste antippen → Karte springt dorthin
+  document.getElementById('reports').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-focus]');
+    if (!btn || !drawn) return;
+    const card = btn.closest('.inc');
+    const hit = drawn.index.get(card.dataset.key);
+    if (!hit) return;
+    markCard(card.dataset.key);
+    // Nur scrollen, wenn die Karte gerade kaum zu sehen ist
+    const r = mapEl.getBoundingClientRect();
+    const top = document.querySelector('.topbar')?.offsetHeight || 0;
+    const visible = Math.max(0, Math.min(r.bottom, window.innerHeight) - Math.max(r.top, top));
+    if (visible < r.height * 0.7) {
+      mapEl.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'center' });
+    }
+    focusOn(map, hit, active);
+  });
+
+  // In der Karte „Details ansehen“ → zurück zur Meldung in der Liste
+  map.on('popupopen', (e) => {
+    const b = e.popup.getElement()?.querySelector('[data-goto]');
+    if (!b) return;
+    b.addEventListener('click', () => {
+      const card = document.querySelector(`.inc[data-idx="${CSS.escape(b.dataset.goto)}"]`);
+      if (!card) return;
+      markCard(card.dataset.key);
+      card.querySelector('details').open = true;
+      card.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
+      map.closePopup();
+    });
+  });
+
+  numberGroups(check);
   drawCheck(check);
 
-  document.getElementById('run').addEventListener('click', async (e) => {
-    const btn = e.currentTarget;
-    setLoading(btn, true, 'Frage Quellen ab …');
-    try {
-      const c = await svc.checkRoute(route.id);
-      const resultEl = document.getElementById('result');
-      if (!resultEl || !btn.isConnected) return; // Seite wurde inzwischen gewechselt
-      if (checkIndex !== null) {
-        location.hash = `#/strecke/${encodeURIComponent(route.id)}`;
-        return;
+  function wireRun() {
+    document.getElementById('run').addEventListener('click', async (e) => {
+      const btn = e.currentTarget;
+      setLoading(btn, true, 'Frage Quellen ab …');
+      try {
+        const c = await svc.checkRoute(route.id);
+        if (!btn.isConnected) return; // Seite wurde inzwischen gewechselt
+        if (checkIndex !== null) {
+          location.hash = `#/strecke/${rid}`;
+          return;
+        }
+        check = c;
+        numberGroups(c);
+        document.getElementById('status').innerHTML = statusHtml(c);
+        document.getElementById('reports').innerHTML = reportsHtml(c);
+        document.getElementById('sources').innerHTML = sourcesHtml(c);
+        document.getElementById('history').innerHTML = historyHtml(route, 0);
+        drawCheck(c);
+        wireRun();
+      } catch (err) {
+        showError(document.getElementById('status'), err);
+        setLoading(btn, false);
       }
-      resultEl.innerHTML = resultHtml(c);
-      drawCheck(c);
-      loadHistory();
-    } catch (err) {
-      showError(document.getElementById('result'), err);
-    } finally {
-      setLoading(btn, false);
-    }
-  });
-
-  document.getElementById('del').addEventListener('click', async () => {
-    if (!confirm(`Strecke „${route.name}“ wirklich löschen?`)) return;
-    svc.deleteRoute(route.id);
-    location.hash = '#/';
-  });
-
-  async function loadHistory() {
-    const list = svc.listChecks(route.id).map((c) => ({
-      checkedAt: c.checkedAt,
-      level: c.verdict.level,
-      headline: c.verdict.headline,
-      delayS: c.live?.trafficDelayS ?? null,
-    }));
-    const el = document.getElementById('history');
-    el.innerHTML = list.length
-      ? `<ul class="history">${list
-          .map(
-            (h, i) =>
-              `<li><span class="dot ${esc(h.level)}" style="display:inline-block;width:10px;height:10px"></span>
-               <a href="#/strecke/${encodeURIComponent(route.id)}/check/${i}">${fmtDate(h.checkedAt)}</a> – ${esc(h.headline)}${h.delayS ? `, ${fmtMin(h.delayS)} Verzögerung` : ''}</li>`
-          )
-          .join('')}</ul>`
-      : 'Noch keine.';
+    });
   }
-  loadHistory();
+  wireRun();
 }
 
-async function pageSources() {
+// ---------- Seite: Quellen ----------
+
+function pageSources() {
   app.innerHTML = `
-    <h1>Quellen &amp; Lizenzen</h1>
-    <p>Der Pendel-Check fragt diese Quellen ab. Jede Meldung zeigt, woher sie stammt und wie aktuell sie ist.</p>
-    ${config.sources
-      .map(
-        (s) => `<div class="card"><h3>${esc(s.label)}</h3>
-        <div class="small">${esc(s.provider)}</div>
-        <div class="small muted">Lizenz/Nennung: ${esc(s.license)}</div>
-        ${s.infoUrl ? `<a class="small" href="${esc(s.infoUrl)}" target="_blank" rel="noopener">Informationen zur Quelle</a>` : ''}</div>`
-      )
-      .join('')}
-    <div class="card small">Kartengrundlage: © OpenStreetMap-Mitwirkende. Routen: © TomTom.</div>`;
+    <a class="back" href="#/">${icon('back')} Strecken</a>
+    <h1 class="page-title">Quellen &amp; Lizenzen</h1>
+    <p class="lead">Der Pendel-Check fragt diese Quellen ab. Jede Meldung zeigt, woher sie stammt und wie aktuell sie ist.</p>
+    <div class="stack">
+      ${config.sources
+        .map(
+          (s) => `<div class="card">
+          <h3>${esc(s.label)}</h3>
+          <div class="small">${esc(s.provider)}</div>
+          <div class="small muted">Lizenz/Nennung: ${esc(s.license)}</div>
+          ${s.infoUrl ? `<a class="src-link" href="${esc(s.infoUrl)}" target="_blank" rel="noopener">Zur Quelle ${icon('external')}</a>` : ''}</div>`
+        )
+        .join('')}
+      <div class="card small">Karten: © OpenStreetMap-Mitwirkende, © CARTO, Satellit und Verkehr © TomTom. Routen: © TomTom.</div>
+    </div>`;
 }
+
+// ---------- Seite: Einstellungen ----------
 
 function pageSettings() {
   const settings = svc.getSettings();
   app.innerHTML = `
-    <h1>Einstellungen</h1>
-    <div class="card">
-      <h3>TomTom-Schlüssel</h3>
-      <p class="small">Damit funktionieren Adresssuche, Routen und Live-Verkehr. Der Schlüssel wird <b>nur in diesem Browser
-      auf diesem Gerät</b> gespeichert, nicht im Code und nicht auf GitHub.</p>
-      <ol class="small">
-        <li>Auf <a href="https://developer.tomtom.com" target="_blank" rel="noopener">developer.tomtom.com</a> kostenlos registrieren.</li>
-        <li>Im Dashboard unter „Keys“ den angelegten Schlüssel kopieren.</li>
-        <li>Empfohlen: beim Schlüssel unter „Domain whitelist“ die Adresse dieser Seite eintragen
-          (<code>${esc(location.host || 'deine Adresse')}</code>). Dann kann niemand den Schlüssel auf anderen Seiten nutzen.</li>
-        <li>Hier einfügen und speichern.</li>
-      </ol>
-      <label for="ttkey">Schlüssel</label>
-      <input id="ttkey" type="password" autocomplete="off" spellcheck="false" placeholder="z. B. AbCdEf123…" value="${esc(settings.tomtomKey || '')}">
-      <div class="btn-row">
-        <button class="btn" id="savekey" type="button">Speichern</button>
-        <button class="btn btn-secondary" id="showkey" type="button">Anzeigen</button>
-        ${settings.tomtomKey ? '<button class="btn btn-danger" id="delkey" type="button">Entfernen</button>' : ''}
+    <a class="back" href="#/">${icon('back')} Strecken</a>
+    <h1 class="page-title">Einstellungen</h1>
+
+    <section class="card">
+      <h2 class="card-title">${icon('map')} Karte</h2>
+      <p class="hint">Gilt für alle Karten. Du kannst den Stil auch direkt auf der Karte über ${icon('layers', 'inline')} ändern.</p>
+      <div id="picker" class="picker"></div>
+    </section>
+
+    <section class="card">
+      <h2 class="card-title">${icon('key')} TomTom-Schlüssel</h2>
+      <p class="hint">Für Adresssuche, Routen, Live-Verkehr und Satellitenkarte. Der Schlüssel bleibt <b>nur in diesem Browser</b> – nicht im Code, nicht auf GitHub.</p>
+      <details class="howto">
+        <summary>So bekommst du den Schlüssel</summary>
+        <ol>
+          <li>Auf <a href="https://my.tomtom.com" target="_blank" rel="noopener">my.tomtom.com</a> anmelden (kostenlos registrieren, falls nötig).</li>
+          <li>Unter <b>„API &amp; SDK Keys“</b> auf <b>„My first API key“</b> tippen – damit ist er kopiert.</li>
+          <li>Hier einfügen und speichern.</li>
+          <li>Empfohlen: beim Schlüssel über <b>„…“</b> die erlaubte Domain <code>${esc(location.host || 'deine Adresse')}</code> eintragen.</li>
+        </ol>
+      </details>
+      <div class="key-row">
+        <input id="ttkey" type="password" autocomplete="off" spellcheck="false" placeholder="Schlüssel einfügen" value="${esc(settings.tomtomKey || '')}" aria-label="TomTom-Schlüssel">
+        <button class="icon-btn" id="showkey" type="button" aria-label="Schlüssel anzeigen">${icon('eye')}</button>
       </div>
-      <div id="keymsg" class="small"></div>
-    </div>
-    <div class="card">
-      <h3>Daten sichern</h3>
-      <p class="small">Strecken und Checks liegen nur in diesem Browser. Mit einer Sicherungsdatei kannst du sie auf ein
-      anderes Gerät übertragen oder aufbewahren.</p>
-      ${svc.persistent ? '' : '<div class="error">Dieser Browser erlaubt kein dauerhaftes Speichern (z. B. privater Modus). Alles geht beim Schließen verloren.</div>'}
       <div class="btn-row">
-        <button class="btn btn-secondary" id="export" type="button">Sicherung herunterladen</button>
-        <label class="btn btn-secondary" style="margin:0">Sicherung einlesen<input id="import" type="file" accept="application/json,.json" hidden></label>
+        <button class="btn btn-primary" id="savekey" type="button">Speichern</button>
+        ${settings.tomtomKey ? '<button class="btn btn-ghost danger" id="delkey" type="button">Entfernen</button>' : ''}
       </div>
-      <div id="datamsg" class="small"></div>
-    </div>`;
+      <div id="keymsg" class="small" aria-live="polite"></div>
+    </section>
+
+    <section class="card">
+      <h2 class="card-title">${icon('download')} Daten sichern</h2>
+      <p class="hint">Strecken und Checks liegen nur in diesem Browser. Mit einer Sicherungsdatei bringst du sie auf ein anderes Gerät.</p>
+      ${svc.persistent ? '' : '<div class="alert alert-error">Dieser Browser erlaubt kein dauerhaftes Speichern (z. B. privater Modus). Alles geht beim Schließen verloren.</div>'}
+      <div class="btn-row">
+        <button class="btn btn-ghost" id="export" type="button">${icon('download')} Sicherung herunterladen</button>
+        <label class="btn btn-ghost">${icon('upload')} Sicherung einlesen<input id="import" type="file" accept="application/json,.json" hidden></label>
+      </div>
+      <div id="datamsg" class="small" aria-live="polite"></div>
+    </section>
+`;
+
+  const picker = document.getElementById('picker');
+  const renderPicker = () => {
+    picker.innerHTML = mapKit.pickerHtml();
+    mapKit.wirePicker(picker);
+  };
+  renderPicker();
 
   const keyInput = document.getElementById('ttkey');
   const keyMsg = document.getElementById('keymsg');
-  document.getElementById('showkey').addEventListener('click', (e) => {
+  document.getElementById('showkey').addEventListener('click', () => {
     keyInput.type = keyInput.type === 'password' ? 'text' : 'password';
-    e.currentTarget.textContent = keyInput.type === 'password' ? 'Anzeigen' : 'Verbergen';
   });
   document.getElementById('savekey').addEventListener('click', async (e) => {
     const btn = e.currentTarget;
     try {
       svc.saveTomtomKey(keyInput.value);
       refreshConfig();
+      renderPicker();
       if (!keyInput.value.trim()) {
         keyMsg.textContent = 'Schlüssel entfernt.';
         return;
       }
       setLoading(btn, true, 'Prüfe …');
       await svc.geocode('Hamburg Rathaus');
-      keyMsg.innerHTML = '<span class="status ok">Gespeichert und geprüft – der Schlüssel funktioniert.</span>';
+      keyMsg.innerHTML = `<span class="ok-text">${icon('check')} Gespeichert – der Schlüssel funktioniert.</span>`;
     } catch (err) {
-      keyMsg.innerHTML = `<span class="status fehler">${esc(err.message)}</span>`;
+      keyMsg.innerHTML = `<span class="bad-text">${esc(err.message)}</span>`;
     } finally {
       setLoading(btn, false);
     }
@@ -653,31 +858,34 @@ function pageSettings() {
     if (!file) return;
     try {
       const n = svc.importAll(JSON.parse(await file.text()));
-      msg.innerHTML = `<span class="status ok">${n} Strecke(n) eingelesen.</span>`;
+      msg.innerHTML = `<span class="ok-text">${icon('check')} ${n} Strecke(n) eingelesen.</span>`;
     } catch (err) {
-      msg.innerHTML = `<span class="status fehler">${esc(err.message)}</span>`;
+      msg.innerHTML = `<span class="bad-text">${esc(err.message)}</span>`;
     }
   });
 }
 
 // ---------- Navigation ----------
 
-async function router() {
+function router() {
   clearMaps();
   const hash = location.hash || '#/';
   const parts = hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
-  // Auf der Bearbeiten-Seite steht der Hinweis schon im Formular
-  notice.hidden = config.tomtom || ['neu', 'einstellungen'].includes(parts[0]) || parts[2] === 'bearbeiten';
+  const isRoute = parts[0] === 'strecke' && parts[1] && !parts[2]?.startsWith('bearbeiten');
+  app.className = isRoute ? 'wide' : '';
+  document.querySelectorAll('[data-nav]').forEach((a) => a.classList.toggle('is-current', a.dataset.nav === (parts[0] || 'start')));
+  // Der Schlüssel-Hinweis steht auf den Seiten selbst; oben nur auf der Startseite
+  notice.hidden = config.tomtom || (parts[0] || '') !== '';
   try {
-    if (parts[0] === 'neu') await pageEditor(null);
-    else if (parts[0] === 'quellen') await pageSources();
-    else if (parts[0] === 'einstellungen') await pageSettings();
-    else if (parts[0] === 'strecke' && parts[2] === 'bearbeiten') await pageEditor(parts[1]);
-    else if (parts[0] === 'strecke' && parts[2] === 'check') await pageRoute(parts[1], Number(parts[3]));
-    else if (parts[0] === 'strecke' && parts[1]) await pageRoute(parts[1]);
-    else await pageList();
+    if (parts[0] === 'neu') pageEditor(null);
+    else if (parts[0] === 'quellen') pageSources();
+    else if (parts[0] === 'einstellungen') pageSettings();
+    else if (parts[0] === 'strecke' && parts[2] === 'bearbeiten') pageEditor(parts[1]);
+    else if (parts[0] === 'strecke' && parts[2] === 'check') pageRoute(parts[1], Number(parts[3]));
+    else if (parts[0] === 'strecke' && parts[1]) pageRoute(parts[1]);
+    else pageList();
   } catch (err) {
-    app.innerHTML = '';
+    app.innerHTML = `<a class="back" href="#/">${icon('back')} Strecken</a>`;
     showError(app, err);
   }
   window.scrollTo(0, 0);
@@ -687,7 +895,7 @@ function refreshConfig() {
   config = svc.config();
   notice.innerHTML = config.tomtom
     ? ''
-    : 'Noch kein TomTom-Schlüssel eingetragen: ohne ihn gibt es keine Live-Verkehrsdaten und keine neuen Strecken. Die übrigen Quellen funktionieren. <a href="#/einstellungen">Schlüssel eintragen</a>';
+    : `${icon('key')}<span>Noch kein TomTom-Schlüssel: ohne ihn gibt es keine Live-Fahrzeit und keine neuen Strecken. Die übrigen Quellen funktionieren. <a href="#/einstellungen">Schlüssel eintragen</a></span>`;
 }
 
 function start() {

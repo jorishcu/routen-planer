@@ -16,6 +16,12 @@ mehrere Quellen ab und zeigt das Ergebnis übersichtlich an.
 - **Ausgefallene oder veraltete Quellen** werden gemeldet. Die App zeigt nie einfach „alles frei“, wenn eine Quelle fehlt.
 - **Verlauf der Checks** je Strecke (für die zweiwöchige Testphase).
 - **Link zu Google Maps** mit Start, Zwischenzielen und Ziel.
+- **Karte nach Wunsch:** Stil Automatisch, Hell, Dunkel, Bunt, Klassisch (OpenStreetMap) oder Satellit, dazu
+  **Live-Verkehr** als Farbschicht (grün bis rot). Umschalten über den Ebenen-Knopf auf der Karte oder in den
+  Einstellungen; die Wahl wird gemerkt. Satellit und Live-Verkehr brauchen den TomTom-Schlüssel.
+- **Meldungen mit Symbolen** (Sperrung, Ampel, Baustelle, Stau, Unfall, Wetter …). Tippt man eine Meldung in der
+  Liste an, springt die Karte dorthin; „Details & Quellen“ zeigt alles, was die einzelnen Quellen melden, mit Link.
+- Hell- und Dunkelmodus folgen dem Gerät.
 - Läuft auf dem Handy im Browser und lässt sich zum Home-Bildschirm hinzufügen.
 
 Noch **nicht** enthalten: Benachrichtigungen vor der Abfahrt und automatische Checks zu festen Zeiten.
@@ -50,8 +56,9 @@ Auf dem Handy: Seite öffnen und „Zum Home-Bildschirm hinzufügen“ – dann 
 
 ### TomTom-Schlüssel eintragen
 
-1. Auf https://developer.tomtom.com kostenlos registrieren. Im Dashboard unter „Keys“ den Schlüssel kopieren.
-2. Empfohlen: beim Schlüssel unter „Domain whitelist“ `jorishcu.github.io` eintragen, damit er nur auf deiner Seite funktioniert.
+1. Auf https://my.tomtom.com anmelden (kostenlos registrieren, falls nötig). Unter **„API & SDK Keys“** auf
+   **„My first API key“** tippen – damit ist der Schlüssel kopiert (er wird nur gekürzt angezeigt).
+2. Empfohlen: beim Schlüssel über das Menü **„…“** die erlaubte Domain `jorishcu.github.io` eintragen, damit er nur auf deiner Seite funktioniert.
 3. In der App auf **⚙ Einstellungen** gehen, Schlüssel einfügen, **Speichern**. Die App prüft ihn sofort.
 
 Der Schlüssel wird **nur in deinem Browser** gespeichert – nicht im Code und nicht auf GitHub. Auf jedem Gerät
@@ -106,6 +113,8 @@ das Zusammenfassen doppelter Meldungen, die Widerspruchs-Erkennung sowie Strecke
 ```
 docs/                 die Web-App (wird von GitHub Pages ausgeliefert)
   index.html, app.js, style.css    Oberfläche
+  ui/map.js           Kartenstile, Ebenen-Knopf, Live-Verkehr, Symbole der Meldungen
+  ui/icons.js         Symbole (SVG)
   core/
     service.js        Strecken verwalten, Routen berechnen, Checks starten
     check.js          der Check: Quellen abfragen, auf Strecke beziehen, zusammenfassen, bewerten
