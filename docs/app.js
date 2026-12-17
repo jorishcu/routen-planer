@@ -53,7 +53,7 @@ const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce
 const mapKit = createMapKit({
   prefs: () => {
     const s = svc.getSettings();
-    return { mapStyle: s.mapStyle || 'auto', traffic: Boolean(s.traffic), key: s.tomtomKey || '' };
+    return { mapStyle: s.mapStyle || 'auto', traffic: Boolean(s.traffic), key: s.tomtomKey || '', cartoKey: s.cartoKey || '' };
   },
   save: (patch) => svc.saveMapSettings(patch),
   esc,
@@ -872,7 +872,7 @@ function pageSources() {
           ${s.infoUrl ? `<a class="src-link" href="${esc(s.infoUrl)}" target="_blank" rel="noopener">Zur Quelle ${icon('external')}</a>` : ''}</div>`
         )
         .join('')}
-      <div class="card small">Karten: © OpenStreetMap-Mitwirkende, © CARTO, Satellit und Verkehr © TomTom. Routen: © TomTom.</div>
+      <div class="card small">Karten: © OpenStreetMap-Mitwirkende, © CARTO (mit CARTO-Schlüssel), © TomTom (Hell/Dunkel ohne CARTO-Schlüssel, Satellit, Verkehr). Routen: © TomTom.</div>
     </div>`;
 }
 
@@ -892,7 +892,7 @@ function pageSettings() {
 
     <section class="card">
       <h2 class="card-title">${icon('key')} TomTom-Schlüssel</h2>
-      <p class="hint">Für Adresssuche, Routen, Live-Verkehr und Satellitenkarte. Der Schlüssel bleibt <b>nur in diesem Browser</b> – nicht im Code, nicht auf GitHub.</p>
+      <p class="hint">Für Adresssuche, Routen, Live-Verkehr und die Kartenstile Hell, Dunkel und Satellit. Der Schlüssel bleibt <b>nur in diesem Browser</b> – nicht im Code, nicht auf GitHub.</p>
       <details class="howto">
         <summary>So bekommst du den Schlüssel</summary>
         <ol>
@@ -911,6 +911,29 @@ function pageSettings() {
         ${settings.tomtomKey ? '<button class="btn btn-ghost danger" id="delkey" type="button">Entfernen</button>' : ''}
       </div>
       <div id="keymsg" class="small" aria-live="polite"></div>
+    </section>
+
+    <section class="card">
+      <h2 class="card-title">${icon('map')} CARTO-Karten <span class="tag">freiwillig</span></h2>
+      <p class="hint">Mit einem eigenen, für private Nutzung kostenlosen CARTO-Schlüssel kommen <b>Hell</b>, <b>Dunkel</b> und <b>Bunt</b> von CARTO.
+        Ohne ihn zeigt die App Hell und Dunkel von TomTom.</p>
+      <details class="howto">
+        <summary>So bekommst du den Schlüssel</summary>
+        <ol>
+          <li>Auf <a href="https://carto.com/basemaps/apikey/" target="_blank" rel="noopener">carto.com/basemaps/apikey</a> deine E-Mail-Adresse eintragen und die Nutzung als <b>nicht kommerziell</b> angeben.</li>
+          <li>Der Schlüssel kommt per E-Mail. Kopieren, hier einfügen und speichern.</li>
+          <li>Empfohlen: im <a href="https://dashboard.basemaps.carto.com/" target="_blank" rel="noopener">CARTO-Dashboard</a> beim Schlüssel die Adresse <code>${esc(location.host || 'deine Adresse')}</code> als erlaubte Seite eintragen.</li>
+        </ol>
+      </details>
+      <div class="key-row">
+        <input id="cartokey" type="password" autocomplete="off" spellcheck="false" placeholder="CARTO-Schlüssel einfügen" value="${esc(settings.cartoKey || '')}" aria-label="CARTO-Schlüssel">
+        <button class="icon-btn" id="showcarto" type="button" aria-label="Schlüssel anzeigen">${icon('eye')}</button>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-primary" id="savecarto" type="button">Speichern</button>
+        ${settings.cartoKey ? '<button class="btn btn-ghost danger" id="delcarto" type="button">Entfernen</button>' : ''}
+      </div>
+      <div id="cartomsg" class="small" aria-live="polite"></div>
     </section>
 
     <section class="card">
@@ -959,6 +982,26 @@ function pageSettings() {
   document.getElementById('delkey')?.addEventListener('click', () => {
     svc.saveTomtomKey('');
     refreshConfig();
+    pageSettings();
+  });
+  const cartoInput = document.getElementById('cartokey');
+  const cartoMsg = document.getElementById('cartomsg');
+  document.getElementById('showcarto').addEventListener('click', () => {
+    cartoInput.type = cartoInput.type === 'password' ? 'text' : 'password';
+  });
+  document.getElementById('savecarto').addEventListener('click', () => {
+    try {
+      svc.saveCartoKey(cartoInput.value);
+      renderPicker();
+      cartoMsg.innerHTML = cartoInput.value.trim()
+        ? `<span class="ok-text">${icon('check')} Gespeichert. Oben in der Vorschau siehst du, ob die CARTO-Karten jetzt ohne Hinweis erscheinen.</span>`
+        : 'Schlüssel entfernt.';
+    } catch (err) {
+      cartoMsg.innerHTML = `<span class="bad-text">${esc(err.message)}</span>`;
+    }
+  });
+  document.getElementById('delcarto')?.addEventListener('click', () => {
+    svc.saveCartoKey('');
     pageSettings();
   });
   document.getElementById('export').addEventListener('click', () => {

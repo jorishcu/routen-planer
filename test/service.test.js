@@ -103,6 +103,9 @@ test('Kartenstil und Live-Verkehr werden gemerkt', () => {
   const again = createService(storage).getSettings();
   assert.equal(again.mapStyle, 'dunkel');
   assert.equal(again.traffic, true);
+  svc.saveCartoKey('carto_Abc123-xyz');
+  assert.throws(() => svc.saveCartoKey('kein schlüssel!'), /CARTO-Schlüssel sieht ungültig aus/);
+  assert.equal(createService(storage).getSettings().cartoKey, 'carto_Abc123-xyz');
   svc.saveMapSettings({ traffic: false });
   assert.equal(createService(storage).getSettings().mapStyle, 'dunkel');
   assert.equal(createService(storage).getSettings().traffic, false);

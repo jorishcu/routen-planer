@@ -3,58 +3,40 @@
 import { icon } from './icons.js';
 
 const OSM = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>-Mitwirkende';
-const CARTO = `${OSM} &copy; <a href="https://carto.com/attributions">CARTO</a>`;
 const TOMTOM = '&copy; <a href="https://www.tomtom.com">TomTom</a>';
 
 // Vorschaubild je Stil: eine Kachel von Hamburg (Zoom 12)
 const THUMB = { z: 12, x: 2161, y: 1323 };
 
+// Woher die Kartenbilder kommen:
+// - CARTO (Hell, Dunkel, Bunt): schönste Optik, braucht einen eigenen, kostenlosen CARTO-Schlüssel
+// - TomTom (Hell, Dunkel, Satellit): läuft über den TomTom-Schlüssel
+// - OpenStreetMap (Klassisch): ohne Schlüssel, Rückfallebene
+const CARTO = `${OSM} &copy; <a href="https://carto.com/attributions">CARTO</a>`;
+const TT_TILE = 'https://api.tomtom.com/map/1/tile';
+const carto = (path) => `https://basemaps.cartocdn.com/${path}/{z}/{x}/{y}{r}.png?key={ckey}`;
+
+const VARIANTS = {
+  hell: [
+    { need: 'carto', url: carto('light_all'), maxZoom: 20, attribution: CARTO, dark: false },
+    { need: 'tomtom', url: `${TT_TILE}/basic/main/{z}/{x}/{y}.png?key={key}&language=de-DE`, maxZoom: 22, attribution: TOMTOM, dark: false },
+  ],
+  dunkel: [
+    { need: 'carto', url: carto('dark_all'), maxZoom: 20, attribution: CARTO, dark: true },
+    { need: 'tomtom', url: `${TT_TILE}/basic/night/{z}/{x}/{y}.png?key={key}&language=de-DE`, maxZoom: 22, attribution: TOMTOM, dark: true },
+  ],
+  bunt: [{ need: 'carto', url: carto('rastertiles/voyager'), maxZoom: 20, attribution: CARTO, dark: false }],
+  standard: [{ need: null, url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', maxZoom: 19, attribution: OSM, dark: false }],
+  satellit: [{ need: 'tomtom', url: `${TT_TILE}/sat/main/{z}/{x}/{y}.jpg?key={key}`, maxZoom: 19, attribution: TOMTOM, dark: true }],
+};
+
 export const MAP_STYLES = [
-  { id: 'auto', label: 'Automatisch', hint: 'Hell oder dunkel wie dein Gerät' },
-  {
-    id: 'hell',
-    label: 'Hell',
-    url: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
-    subdomains: 'abcd',
-    maxZoom: 20,
-    attribution: CARTO,
-    dark: false,
-  },
-  {
-    id: 'dunkel',
-    label: 'Dunkel',
-    url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
-    subdomains: 'abcd',
-    maxZoom: 20,
-    attribution: CARTO,
-    dark: true,
-  },
-  {
-    id: 'bunt',
-    label: 'Bunt',
-    url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
-    subdomains: 'abcd',
-    maxZoom: 20,
-    attribution: CARTO,
-    dark: false,
-  },
-  {
-    id: 'standard',
-    label: 'Klassisch',
-    url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-    maxZoom: 19,
-    attribution: OSM,
-    dark: false,
-  },
-  {
-    id: 'satellit',
-    label: 'Satellit',
-    url: 'https://api.tomtom.com/map/1/tile/sat/main/{z}/{x}/{y}.jpg?key={key}',
-    maxZoom: 19,
-    attribution: TOMTOM,
-    dark: true,
-    needsKey: true,
-  },
+  { id: 'auto', label: 'Automatisch' },
+  { id: 'hell', label: 'Hell' },
+  { id: 'dunkel', label: 'Dunkel' },
+  { id: 'bunt', label: 'Bunt' },
+  { id: 'standard', label: 'Klassisch' },
+  { id: 'satellit', label: 'Satellit' },
 ];
 
 export const SEVERITY_COLOR = { rot: '#dc2626', gelb: '#f59e0b', info: '#64748b' };
@@ -62,40 +44,47 @@ export const SEVERITY_COLOR = { rot: '#dc2626', gelb: '#f59e0b', info: '#64748b'
 const darkQuery = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
 const isDarkMode = () => Boolean(darkQuery?.matches);
 
-function resolveStyle(id, hasKey) {
-  let s = MAP_STYLES.find((x) => x.id === id) || MAP_STYLES[0];
-  if (s.id === 'auto') s = MAP_STYLES.find((x) => x.id === (isDarkMode() ? 'dunkel' : 'hell'));
-  if (s.needsKey && !hasKey) s = MAP_STYLES.find((x) => x.id === 'hell');
-  return s;
+const has = (need, p) => !need || (need === 'carto' ? Boolean(p.cartoKey) : Boolean(p.key));
+const variantFor = (id, p) => (VARIANTS[id] || []).find((v) => has(v.need, p)) || null;
+
+/** Welche Kartenbilder für einen Stil tatsächlich geladen werden. */
+function resolveStyle(id, p) {
+  let sid = VARIANTS[id] || id === 'auto' ? id : 'auto';
+  if (sid === 'auto') sid = isDarkMode() ? 'dunkel' : 'hell';
+  const v = variantFor(sid, p) || VARIANTS.standard[0];
+  return { ...v, sig: `${sid}|${v.url}` };
 }
 
-function thumbUrl(s, key) {
-  const style = s.id === 'auto' ? MAP_STYLES[1] : s;
-  return style.url
-    .replace('{s}', 'a')
+const missingText = (id) => (id === 'bunt' ? 'braucht CARTO-Schlüssel' : 'braucht Schlüssel');
+
+function fillUrl(url, p) {
+  return url
     .replace('{z}', THUMB.z)
     .replace('{x}', THUMB.x)
     .replace('{y}', THUMB.y)
     .replace('{r}', '')
-    .replace('{key}', encodeURIComponent(key || ''));
+    .replace('{key}', encodeURIComponent(p.key || ''))
+    .replace('{ckey}', encodeURIComponent(p.cartoKey || ''));
 }
 
 /**
- * Gemeinsamer Zustand aller Karten. `prefs` liefert { mapStyle, traffic, key },
+ * Gemeinsamer Zustand aller Karten. `prefs` liefert { mapStyle, traffic, key, cartoKey },
  * `save` speichert eine Änderung dauerhaft.
  */
 export function createMapKit({ prefs, save, esc }) {
   const maps = new Set();
 
-  function styleOptionsHtml(current, hasKey) {
-    return MAP_STYLES.map((s) => {
-      const disabled = s.needsKey && !hasKey;
+  function styleOptionsHtml(current, p) {
+    return MAP_STYLES.map((st) => {
+      const disabled = st.id !== 'auto' && !variantFor(st.id, p);
       return `
-        <button type="button" class="style-opt ${s.id === current ? 'is-on' : ''}" data-style="${s.id}" ${disabled ? 'disabled' : ''}
-          aria-pressed="${s.id === current}">
-          <span class="style-thumb ${s.id === 'auto' ? 'is-auto' : ''}">${disabled ? '' : `<img src="${esc(thumbUrl(s, prefs().key))}" alt="" loading="lazy">`}</span>
-          <span class="style-name">${esc(s.label)}</span>
-          ${disabled ? '<span class="style-hint">braucht Schlüssel</span>' : ''}
+        <button type="button" class="style-opt ${st.id === current ? 'is-on' : ''}" data-style="${st.id}" ${disabled ? 'disabled' : ''}
+          aria-pressed="${st.id === current}">
+          <span class="style-thumb ${st.id === 'auto' ? 'is-auto' : ''}">${
+            disabled ? '' : `<img src="${esc(fillUrl(resolveStyle(st.id === 'auto' ? 'hell' : st.id, p).url, p))}" alt="" loading="lazy">`
+          }</span>
+          <span class="style-name">${esc(st.label)}</span>
+          ${disabled ? `<span class="style-hint">${missingText(st.id)}</span>` : ''}
         </button>`;
     }).join('');
   }
@@ -116,7 +105,7 @@ export function createMapKit({ prefs, save, esc }) {
     const p = prefs();
     const hasKey = Boolean(p.key);
     return `
-      <div class="style-grid">${styleOptionsHtml(p.mapStyle || 'auto', hasKey)}</div>
+      <div class="style-grid">${styleOptionsHtml(p.mapStyle || 'auto', p)}</div>
       ${trafficRowHtml(p.traffic, hasKey)}
       <div class="legend">
         <span><i class="sw rot"></i>Behindert</span>
@@ -147,23 +136,23 @@ export function createMapKit({ prefs, save, esc }) {
 
   function applyStyle(entry) {
     const p = prefs();
-    const style = resolveStyle(p.mapStyle, Boolean(p.key));
-    if (entry.styleId !== style.id || entry.keyUsed !== p.key) {
+    const style = resolveStyle(p.mapStyle, p);
+    const sig = `${style.sig}|${p.key}|${p.cartoKey}`;
+    if (entry.sig !== sig) {
       if (entry.base) entry.base.remove();
       entry.base = L.tileLayer(style.url, {
-        subdomains: style.subdomains || 'abc',
         maxZoom: style.maxZoom,
         attribution: style.attribution,
         key: encodeURIComponent(p.key || ''),
+        ckey: encodeURIComponent(p.cartoKey || ''),
       }).addTo(entry.map);
       entry.base.bringToBack();
-      entry.styleId = style.id;
-      entry.keyUsed = p.key;
+      entry.sig = sig;
     }
     entry.el.classList.toggle('is-dark', Boolean(style.dark));
     const wantTraffic = Boolean(p.traffic && p.key);
     const trafficStyle = style.dark ? 'relative0-dark' : 'relative0';
-    if (entry.traffic && (!wantTraffic || entry.trafficStyle !== trafficStyle || entry.keyUsed !== p.key)) {
+    if (entry.traffic && (!wantTraffic || entry.trafficStyle !== trafficStyle || entry.trafficKey !== p.key)) {
       entry.traffic.remove();
       entry.traffic = null;
     }
@@ -173,6 +162,7 @@ export function createMapKit({ prefs, save, esc }) {
         { maxZoom: 22, maxNativeZoom: 22, zIndex: 5, opacity: 0.9, attribution: `Verkehr ${TOMTOM}`, key: encodeURIComponent(p.key) }
       ).addTo(entry.map);
       entry.trafficStyle = trafficStyle;
+      entry.trafficKey = p.key;
     }
   }
 
@@ -226,7 +216,7 @@ export function createMapKit({ prefs, save, esc }) {
     L.control.zoom({ position: 'bottomright' }).addTo(map);
     map.attributionControl.setPrefix(false);
     map.setView([53.55, 10.0], 10);
-    const entry = { map, el, base: null, traffic: null, styleId: null };
+    const entry = { map, el, base: null, traffic: null, sig: null };
     maps.add(entry);
     applyStyle(entry);
     addLayerButton(entry);
