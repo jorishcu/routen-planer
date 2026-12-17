@@ -16,10 +16,13 @@ mehrere Quellen ab und zeigt das Ergebnis übersichtlich an.
 - **Ausgefallene oder veraltete Quellen** werden gemeldet. Die App zeigt nie einfach „alles frei“, wenn eine Quelle fehlt.
 - **Verlauf der Checks** je Strecke (für die zweiwöchige Testphase).
 - **Link zu Google Maps** mit Start, Zwischenzielen und Ziel.
-- **Karte nach Wunsch:** Stil Automatisch, Hell, Dunkel, Klassisch (OpenStreetMap) oder Satellit, dazu
+- **Karte nach Wunsch:** Stil Automatisch, Hell, Dunkel, Bunt, Klassisch (OpenStreetMap) oder Satellit, dazu
   **Live-Verkehr** als Farbschicht (grün bis rot). Umschalten über den Knopf „Kartenstil“ auf der Karte oder in den
-  Einstellungen; die Wahl wird gemerkt. Hell, Dunkel, Satellit und Live-Verkehr kommen von TomTom und laufen über
-  den TomTom-Schlüssel (kostenlos bis 50.000 Kartenkacheln pro Tag); ohne Schlüssel zeigt die App OpenStreetMap.
+  Einstellungen; die Wahl wird gemerkt.
+  - Mit dem freiwilligen **CARTO-Schlüssel** (privat kostenlos, https://carto.com/basemaps/apikey/) kommen Hell,
+    Dunkel und Bunt von CARTO. Ohne ihn kommen Hell und Dunkel von TomTom; Bunt gibt es nur mit CARTO.
+  - Satellit und Live-Verkehr laufen über den TomTom-Schlüssel (kostenlos bis 50.000 Kartenkacheln pro Tag).
+  - Ganz ohne Schlüssel zeigt die App OpenStreetMap.
 - **Meldungen als kompakte Liste mit Symbolen** (Sperrung, Ampel, Baustelle, Stau, Unfall, Wetter …). Zeile antippen:
   die Karte springt dorthin. ⓘ antippen: ein Fenster erklärt in einfachen Worten, was los ist, und zeigt, was jede
   Quelle meldet (mit Link zur Quelle). Besonderheiten stehen als kurzes Stichwort mit Warnschild in der Zeile

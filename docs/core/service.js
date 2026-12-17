@@ -61,7 +61,7 @@ function summary(route, lastCheck) {
   };
 }
 
-const MAP_STYLE_IDS = ['auto', 'hell', 'dunkel', 'standard', 'satellit'];
+const MAP_STYLE_IDS = ['auto', 'hell', 'dunkel', 'bunt', 'standard', 'satellit'];
 
 export function createService(storage) {
   const store = new Store(storage);
@@ -89,6 +89,13 @@ export function createService(storage) {
       if (k && !/^[A-Za-z0-9_-]{10,100}$/.test(k)) throw new UserError('Der Schlüssel sieht ungültig aus (nur Buchstaben und Ziffern erwartet).');
       store.saveSettings({ tomtomKey: k });
       setTomtomKey(k);
+    },
+
+    // Optionaler CARTO-Schlüssel für die schöneren Karten (Hell, Dunkel, Bunt)
+    saveCartoKey(key) {
+      const k = String(key || '').trim();
+      if (k && !/^[A-Za-z0-9_.-]{8,200}$/.test(k)) throw new UserError('Der CARTO-Schlüssel sieht ungültig aus (nur Buchstaben und Ziffern erwartet).');
+      store.saveSettings({ cartoKey: k });
     },
 
     // Kartenstil und Live-Verkehr merken
