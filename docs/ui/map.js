@@ -3,40 +3,34 @@
 import { icon } from './icons.js';
 
 const OSM = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>-Mitwirkende';
-const CARTO = `${OSM} &copy; <a href="https://carto.com/attributions">CARTO</a>`;
 const TOMTOM = '&copy; <a href="https://www.tomtom.com">TomTom</a>';
 
 // Vorschaubild je Stil: eine Kachel von Hamburg (Zoom 12)
 const THUMB = { z: 12, x: 2161, y: 1323 };
 
+// Hell, Dunkel und Satellit kommen von TomTom (gleicher Schlüssel wie für Routen).
+// Klassisch (OpenStreetMap) braucht keinen Schlüssel und ist die Rückfallebene.
+// Hinweis: Die früher genutzten CARTO-Karten verlangen inzwischen einen eigenen Schlüssel.
+const TT_TILE = 'https://api.tomtom.com/map/1/tile';
 export const MAP_STYLES = [
   { id: 'auto', label: 'Automatisch', hint: 'Hell oder dunkel wie dein Gerät' },
   {
     id: 'hell',
     label: 'Hell',
-    url: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
-    subdomains: 'abcd',
-    maxZoom: 20,
-    attribution: CARTO,
+    url: `${TT_TILE}/basic/main/{z}/{x}/{y}.png?key={key}&language=de-DE`,
+    maxZoom: 22,
+    attribution: TOMTOM,
     dark: false,
+    needsKey: true,
   },
   {
     id: 'dunkel',
     label: 'Dunkel',
-    url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
-    subdomains: 'abcd',
-    maxZoom: 20,
-    attribution: CARTO,
+    url: `${TT_TILE}/basic/night/{z}/{x}/{y}.png?key={key}&language=de-DE`,
+    maxZoom: 22,
+    attribution: TOMTOM,
     dark: true,
-  },
-  {
-    id: 'bunt',
-    label: 'Bunt',
-    url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
-    subdomains: 'abcd',
-    maxZoom: 20,
-    attribution: CARTO,
-    dark: false,
+    needsKey: true,
   },
   {
     id: 'standard',
@@ -49,7 +43,7 @@ export const MAP_STYLES = [
   {
     id: 'satellit',
     label: 'Satellit',
-    url: 'https://api.tomtom.com/map/1/tile/sat/main/{z}/{x}/{y}.jpg?key={key}',
+    url: `${TT_TILE}/sat/main/{z}/{x}/{y}.jpg?key={key}`,
     maxZoom: 19,
     attribution: TOMTOM,
     dark: true,
@@ -65,12 +59,13 @@ const isDarkMode = () => Boolean(darkQuery?.matches);
 function resolveStyle(id, hasKey) {
   let s = MAP_STYLES.find((x) => x.id === id) || MAP_STYLES[0];
   if (s.id === 'auto') s = MAP_STYLES.find((x) => x.id === (isDarkMode() ? 'dunkel' : 'hell'));
-  if (s.needsKey && !hasKey) s = MAP_STYLES.find((x) => x.id === 'hell');
+  // Ohne TomTom-Schlüssel: OpenStreetMap
+  if (s.needsKey && !hasKey) s = MAP_STYLES.find((x) => x.id === 'standard');
   return s;
 }
 
 function thumbUrl(s, key) {
-  const style = s.id === 'auto' ? MAP_STYLES[1] : s;
+  const style = s.id === 'auto' ? MAP_STYLES.find((x) => x.id === (key ? 'hell' : 'standard')) : s;
   return style.url
     .replace('{s}', 'a')
     .replace('{z}', THUMB.z)

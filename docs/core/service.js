@@ -61,7 +61,7 @@ function summary(route, lastCheck) {
   };
 }
 
-const MAP_STYLE_IDS = ['auto', 'hell', 'dunkel', 'bunt', 'standard', 'satellit'];
+const MAP_STYLE_IDS = ['auto', 'hell', 'dunkel', 'standard', 'satellit'];
 
 export function createService(storage) {
   const store = new Store(storage);

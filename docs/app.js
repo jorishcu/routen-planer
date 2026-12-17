@@ -872,7 +872,7 @@ function pageSources() {
           ${s.infoUrl ? `<a class="src-link" href="${esc(s.infoUrl)}" target="_blank" rel="noopener">Zur Quelle ${icon('external')}</a>` : ''}</div>`
         )
         .join('')}
-      <div class="card small">Karten: © OpenStreetMap-Mitwirkende, © CARTO, Satellit und Verkehr © TomTom. Routen: © TomTom.</div>
+      <div class="card small">Karten: Klassisch © OpenStreetMap-Mitwirkende; Hell, Dunkel, Satellit und Verkehr © TomTom. Routen: © TomTom.</div>
     </div>`;
 }
 
@@ -892,7 +892,7 @@ function pageSettings() {
 
     <section class="card">
       <h2 class="card-title">${icon('key')} TomTom-Schlüssel</h2>
-      <p class="hint">Für Adresssuche, Routen, Live-Verkehr und Satellitenkarte. Der Schlüssel bleibt <b>nur in diesem Browser</b> – nicht im Code, nicht auf GitHub.</p>
+      <p class="hint">Für Adresssuche, Routen, Live-Verkehr und die Kartenstile Hell, Dunkel und Satellit. Der Schlüssel bleibt <b>nur in diesem Browser</b> – nicht im Code, nicht auf GitHub.</p>
       <details class="howto">
         <summary>So bekommst du den Schlüssel</summary>
         <ol>
