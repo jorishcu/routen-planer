@@ -94,6 +94,8 @@ test('Widerspruch: TomTom meldet frei, eine andere Quelle eine Baustellenampel',
   assert.equal(r.verdict.level, 'gelb');
   assert.equal(r.contradictions.length, 1);
   assert.match(r.contradictions[0], /TomTom: freie Fahrt.*Baustellenampel/);
+  // Die Meldung selbst trägt den Widerspruch, damit die App ihn dort erklären kann
+  assert.deepEqual(r.sections.strecke[0].conflictInfo.map((c) => c.kind), ['tomtom-frei']);
 });
 
 test('Ausgefallene Quelle: nie einfach "alles frei"', async () => {
@@ -149,4 +151,15 @@ test('Nicht zuständige Quellen werden übersprungen', async () => {
   const r = await runCheck(route, { now: NOW, sources: [fakeSource('stadt', []), skip] });
   assert.equal(r.sources.find((s) => s.id === 'mv').status, 'uebersprungen');
   assert.equal(r.verdict.level, 'gruen');
+});
+
+test('Quellen uneinig über Art und Ende: als Daten für die Erklärung', async () => {
+  const a = { ...closureTomtom, id: 'tomtom:9', end: '2026-12-18T17:00:00.000Z' };
+  const b = { ...closureTomtom, id: 'stadt:9', source: 'stadt', category: 'baustelle', title: 'Baustelle Teststraße', end: '2026-12-20T17:00:00.000Z' };
+  const r = await runCheck(route, { now: NOW, sources: [fakeSource('tomtom', [a]), fakeSource('stadt', [b])] });
+  const g = r.sections.strecke[0];
+  assert.equal(g.items.length, 2);
+  assert.deepEqual(g.conflictInfo.map((c) => c.kind).sort(), ['art', 'ende']);
+  const art = g.conflictInfo.find((c) => c.kind === 'art');
+  assert.deepEqual(art.parts.map((p) => p.value).sort(), ['Baustelle', 'Sperrung']);
 });

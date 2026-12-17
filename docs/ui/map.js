@@ -117,7 +117,13 @@ export function createMapKit({ prefs, save, esc }) {
     const hasKey = Boolean(p.key);
     return `
       <div class="style-grid">${styleOptionsHtml(p.mapStyle || 'auto', hasKey)}</div>
-      ${trafficRowHtml(p.traffic, hasKey)}`;
+      ${trafficRowHtml(p.traffic, hasKey)}
+      <div class="legend">
+        <span><i class="sw rot"></i>Behindert</span>
+        <span><i class="sw gelb"></i>Achtung</span>
+        <span><i class="sw info"></i>Hinweis</span>
+        <span><i class="sw plan"></i>Geplant</span>
+      </div>`;
   }
 
   function wirePicker(root, onChange) {
@@ -181,7 +187,7 @@ export function createMapKit({ prefs, save, esc }) {
       onAdd() {
         const box = L.DomUtil.create('div', 'map-ctrl');
         box.innerHTML = `
-          <button type="button" class="map-btn" aria-label="Kartenstil und Ebenen" title="Kartenstil">${icon('layers')}</button>
+          <button type="button" class="map-btn" aria-label="Kartenstil und Live-Verkehr ändern">${icon('layers')}<span>Kartenstil</span></button>
           <div class="map-panel" hidden>
             <div class="map-panel-head"><b>Karte</b><button type="button" class="icon-btn" data-close aria-label="Schließen">${icon('close')}</button></div>
             <div class="map-panel-body"></div>
