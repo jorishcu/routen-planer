@@ -94,3 +94,16 @@ test('Sicherung exportieren und auf einem anderen Gerät einlesen', () => {
   assert.equal(b.listRoutes().length, 1);
   assert.throws(() => b.importAll({ foo: 1 }), /keine Sicherung/);
 });
+
+test('Kartenstil und Live-Verkehr werden gemerkt', () => {
+  const storage = new MemoryStorage();
+  const svc = createService(storage);
+  svc.saveMapSettings({ mapStyle: 'dunkel', traffic: true });
+  assert.throws(() => svc.saveMapSettings({ mapStyle: 'bunt-gestreift' }), /Unbekannter Kartenstil/);
+  const again = createService(storage).getSettings();
+  assert.equal(again.mapStyle, 'dunkel');
+  assert.equal(again.traffic, true);
+  svc.saveMapSettings({ traffic: false });
+  assert.equal(createService(storage).getSettings().mapStyle, 'dunkel');
+  assert.equal(createService(storage).getSettings().traffic, false);
+});

@@ -4,26 +4,35 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Pendel-Check</title>
-  <meta name="theme-color" content="#1f4e79">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0b0f17" media="(prefers-color-scheme: dark)">
+  <meta name="color-scheme" content="light dark">
   <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Pendel-Check">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon.svg">
   <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header class="topbar">
-    <a href="#/" class="brand">Pendel-Check</a>
-    <nav class="nav">
-      <a href="#/neu" class="btn btn-small">+ Neue Strecke</a>
-      <a href="#/einstellungen" class="btn btn-small" title="Einstellungen" aria-label="Einstellungen">⚙</a>
+    <a href="#/" class="brand" data-nav="start"><img src="icon.svg" alt="" width="28" height="28"> Pendel-Check</a>
+    <nav class="nav" aria-label="Hauptmenü">
+      <a href="#/neu" class="nav-btn nav-primary" data-nav="neu">
+        <svg class="i" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        <span>Neue Strecke</span>
+      </a>
+      <a href="#/einstellungen" class="nav-btn" data-nav="einstellungen" aria-label="Einstellungen" title="Einstellungen">
+        <svg class="i" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+      </a>
     </nav>
   </header>
-  <div id="notice" class="notice" hidden></div>
+  <div id="notice" class="alert notice" hidden></div>
   <main id="app" aria-live="polite"></main>
   <footer class="footer">
-    <a href="#/quellen">Quellen &amp; Lizenzen</a> · <a href="#/einstellungen">Einstellungen</a>
+    <a href="#/quellen">Quellen &amp; Lizenzen</a>
   </footer>
   <script src="vendor/leaflet/leaflet.js"></script>
   <script type="module" src="app.js"></script>

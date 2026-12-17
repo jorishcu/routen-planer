@@ -61,6 +61,8 @@ function summary(route, lastCheck) {
   };
 }
 
+const MAP_STYLE_IDS = ['auto', 'hell', 'dunkel', 'bunt', 'standard', 'satellit'];
+
 export function createService(storage) {
   const store = new Store(storage);
   store.init();
@@ -87,6 +89,17 @@ export function createService(storage) {
       if (k && !/^[A-Za-z0-9_-]{10,100}$/.test(k)) throw new UserError('Der Schlüssel sieht ungültig aus (nur Buchstaben und Ziffern erwartet).');
       store.saveSettings({ tomtomKey: k });
       setTomtomKey(k);
+    },
+
+    // Kartenstil und Live-Verkehr merken
+    saveMapSettings({ mapStyle, traffic } = {}) {
+      const patch = {};
+      if (mapStyle !== undefined) {
+        if (!MAP_STYLE_IDS.includes(mapStyle)) throw new UserError('Unbekannter Kartenstil.');
+        patch.mapStyle = mapStyle;
+      }
+      if (traffic !== undefined) patch.traffic = Boolean(traffic);
+      return store.saveSettings(patch);
     },
 
     async geocode(q) {
