@@ -19,8 +19,10 @@ mehrere Quellen ab und zeigt das Ergebnis übersichtlich an.
 - **Karte nach Wunsch:** Stil Automatisch, Hell, Dunkel, Bunt, Klassisch (OpenStreetMap) oder Satellit, dazu
   **Live-Verkehr** als Farbschicht (grün bis rot). Umschalten über den Ebenen-Knopf auf der Karte oder in den
   Einstellungen; die Wahl wird gemerkt. Satellit und Live-Verkehr brauchen den TomTom-Schlüssel.
-- **Meldungen mit Symbolen** (Sperrung, Ampel, Baustelle, Stau, Unfall, Wetter …). Tippt man eine Meldung in der
-  Liste an, springt die Karte dorthin; „Details & Quellen“ zeigt alles, was die einzelnen Quellen melden, mit Link.
+- **Meldungen als kompakte Liste mit Symbolen** (Sperrung, Ampel, Baustelle, Stau, Unfall, Wetter …). Zeile antippen:
+  die Karte springt dorthin. ⓘ antippen: ein Fenster erklärt in einfachen Worten, was los ist, und zeigt, was jede
+  Quelle meldet (mit Link zur Quelle). Besonderheiten stehen als kurzes Stichwort mit Warnschild in der Zeile
+  („Quellen uneinig“, „Ende unklar“, „Nicht bestätigt“, „Lage ungenau“) und werden im Fenster erklärt.
 - Hell- und Dunkelmodus folgen dem Gerät.
 - Läuft auf dem Handy im Browser und lässt sich zum Home-Bildschirm hinzufügen.
 
@@ -115,6 +117,7 @@ docs/                 die Web-App (wird von GitHub Pages ausgeliefert)
   index.html, app.js, style.css    Oberfläche
   ui/map.js           Kartenstile, Ebenen-Knopf, Live-Verkehr, Symbole der Meldungen
   ui/icons.js         Symbole (SVG)
+  ui/explain.js       Erklärungen in einfacher Sprache (Meldungen, Widersprüche, Quellen)
   core/
     service.js        Strecken verwalten, Routen berechnen, Checks starten
     check.js          der Check: Quellen abfragen, auf Strecke beziehen, zusammenfassen, bewerten

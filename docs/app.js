@@ -4,6 +4,7 @@
 import { createService } from './core/service.js';
 import { icon, VERDICT_ICON } from './ui/icons.js';
 import { createMapKit, drawRoute, drawGroups, focusOn, highlight, latLngs, pinHtml } from './ui/map.js';
+import { explainGroup, explainSource, flagsOf } from './ui/explain.js';
 
 const svc = createService();
 
@@ -57,6 +58,13 @@ const mapKit = createMapKit({
   save: (patch) => svc.saveMapSettings(patch),
   esc,
 });
+
+// Ereignisse, die nur für die aktuelle Seite gelten (werden beim Seitenwechsel entfernt)
+const pageCleanup = [];
+function onPage(el, type, fn) {
+  el.addEventListener(type, fn);
+  pageCleanup.push(() => el.removeEventListener(type, fn));
+}
 
 function makeMap(el) {
   const entry = mapKit.create(el);
@@ -391,30 +399,77 @@ function pageEditor(id) {
   drawState();
 }
 
-// ---------- Seite: Strecke ansehen und prüfen ----------
+// ---------- Fenster (Erklärungen, Quellen, Verlauf) ----------
 
-const RELATION_TEXT = {
-  strecke: 'Auf deiner Strecke',
-  strasse: 'Auf einer Straße deiner Strecke (genaue Lage unsicher)',
-  umleitung: 'Umleitung über deine Strecke',
-  kreuzt: 'Kreuzt deine Strecke',
-  nahe: 'Neben der Strecke',
-};
+const sheet = document.getElementById('sheet');
 
-const STATUS_TEXT = { ok: 'OK', fehler: 'Ausgefallen', veraltet: 'Veraltet?', uebersprungen: 'Nicht zuständig' };
-
-function whereText(g) {
-  let where = RELATION_TEXT[g.relation] || '';
-  if (g.relation === 'nahe' || g.relation === 'umleitung' || g.relation === 'strasse') where += ` · ${fmtKm(g.distanceM)} entfernt`;
-  if (g.alongM !== null && g.alongM !== undefined && g.relation !== 'nahe') where += ` · nach ${fmtKm(g.alongM)}`;
-  return where;
+function openSheet(html, wire) {
+  sheet.innerHTML = `
+    <div class="sheet-grip" aria-hidden="true"></div>
+    <button type="button" class="icon-btn sheet-close" data-close-sheet aria-label="Schließen">${icon('close')}</button>
+    <div class="sheet-body">${html}</div>`;
+  sheet.querySelector('[data-close-sheet]').addEventListener('click', closeSheet);
+  wire?.(sheet);
+  if (!sheet.open) {
+    if (typeof sheet.showModal === 'function') sheet.showModal();
+    else sheet.setAttribute('open', '');
+  }
+  sheet.querySelector('.sheet-body').scrollTop = 0;
 }
 
-function whenText(g) {
-  if (g.timing === 'geplant') return `Geplant ab ${fmtShort(g.start)}${g.end ? ` bis ${fmtShort(g.end)}` : ''}`;
-  if (g.end) return `Bis ${fmtShort(g.end)}`;
-  if (g.start) return `Seit ${fmtShort(g.start, false)}`;
-  return 'Aktuell';
+function closeSheet() {
+  if (!sheet.open) return;
+  if (typeof sheet.close === 'function') sheet.close();
+  else sheet.removeAttribute('open');
+}
+// Tippen neben das Fenster schließt es
+sheet.addEventListener('click', (e) => {
+  if (e.target === sheet) closeSheet();
+});
+
+// ---------- Seite: Strecke ansehen und prüfen ----------
+
+const STATUS_TEXT = { ok: 'OK', fehler: 'Ausgefallen', veraltet: 'Veraltet', uebersprungen: 'Nicht zuständig' };
+const HEADLINE = {
+  rot: 'Behinderung auf deiner Strecke',
+  gelb: 'Einschränkungen möglich',
+  gruen: 'Keine Meldungen auf deiner Strecke',
+  unsicher: 'Nicht vollständig geprüft',
+};
+
+function fmtDay(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  const opts = { timeZone: 'Europe/Berlin', weekday: 'short', day: '2-digit', month: '2-digit' };
+  if (d.getFullYear() !== new Date().getFullYear()) opts.year = 'numeric';
+  return new Intl.DateTimeFormat('de-DE', opts).format(d);
+}
+function fmtWhen(iso) {
+  if (!iso) return '';
+  const t = new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
+  return t === '00:00' || t === '23:59' ? fmtDay(iso) : `${fmtDay(iso)}, ${t} Uhr`;
+}
+const FMT = { km: fmtKm, min: fmtMin, day: fmtDay, when: fmtWhen };
+
+function relShort(g) {
+  switch (g.relation) {
+    case 'strasse':
+      return 'auf deiner Straße';
+    case 'umleitung':
+      return 'Umleitung über deine Strecke';
+    case 'kreuzt':
+      return 'kreuzt deine Strecke';
+    case 'nahe':
+      return `${fmtKm(g.distanceM)} daneben`;
+    default:
+      return '';
+  }
+}
+
+function whenShort(g) {
+  if (g.timing === 'geplant') return g.start ? `ab ${fmtShort(g.start, false)}` : 'geplant';
+  if (g.end) return `bis ${fmtShort(g.end, false)}`;
+  return '';
 }
 
 function popupHtml(g) {
@@ -422,178 +477,234 @@ function popupHtml(g) {
     <div class="pop">
       <div class="pop-cat sev-${esc(g.severity)}">${esc(g.categoryLabel)}</div>
       <div class="pop-title">${esc(g.title)}</div>
-      <div class="pop-meta">${esc(whenText(g))}</div>
-      <button type="button" class="pop-btn" data-goto="${esc(g._i)}">Details ansehen</button>
+      <div class="pop-meta">${esc([relShort(g), whenShort(g)].filter(Boolean).join(' · '))}</div>
+      <button type="button" class="pop-btn" data-goto="${esc(g._i)}">Was ist da los?</button>
     </div>`;
 }
 
-function incHtml(g) {
-  const srcNames = [...new Set(g.items.map((i) => i.sourceLabel))];
+function rowHtml(g) {
   const planned = g.timing === 'geplant' ? 'is-planned' : '';
   const canFocus = Boolean(g.geometry);
+  const flags = flagsOf(g);
+  const sub = [g.categoryLabel, relShort(g), whenShort(g)].filter(Boolean).join(' · ');
   return `
-  <article class="inc sev-${esc(g.severity)}" data-key="${esc(g.key)}" data-idx="${g._i}">
-    <button type="button" class="inc-main" ${canFocus ? 'data-focus' : 'disabled'} aria-label="${esc(`${g.categoryLabel}: ${g.title}`)}${canFocus ? ' – auf der Karte zeigen' : ''}">
+  <div class="row sev-${esc(g.severity)}" data-key="${esc(g.key)}" data-idx="${g._i}">
+    <button type="button" class="row-main" ${canFocus ? 'data-focus' : 'data-info'} aria-label="${esc(`${g.title} – ${canFocus ? 'auf der Karte zeigen' : 'Erklärung öffnen'}`)}">
       ${pinHtml(g.category, g.severity, `small ${planned}`)}
-      <span class="inc-body">
-        <span class="inc-cat">${esc(g.categoryLabel)}${g.delaySeconds ? ` · <b>+${fmtMin(g.delaySeconds)}</b>` : ''}</span>
-        <span class="inc-title">${esc(g.title)}</span>
-        <span class="inc-meta">${esc(whereText(g))}</span>
-        <span class="inc-meta">${esc(whenText(g))} · ${esc(srcNames.join(', '))}</span>
+      <span class="row-text">
+        <span class="row-title">${esc(g.title)}</span>
+        <span class="row-sub">${esc(sub)}${g.delaySeconds ? ` · <b class="late">+${fmtMin(g.delaySeconds)}</b>` : ''}</span>
       </span>
-      ${canFocus ? `<span class="inc-go" title="Auf der Karte zeigen">${icon('focus')}</span>` : ''}
     </button>
-    ${g.notes.length ? `<ul class="inc-notes">${g.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
-    ${g.conflicts.map((c) => `<div class="inc-conflict">${icon('warn')}<span>${esc(c)}</span></div>`).join('')}
-    <details class="inc-details">
-      <summary>Details &amp; Quellen${srcNames.length > 1 ? ` (${srcNames.length})` : ''}</summary>
-      ${g.items
-        .map(
-          (i) => `
-        <div class="src-item">
-          <div class="src-head"><b>${esc(i.sourceLabel)}</b><span class="tag">${esc(i.categoryLabel)}</span></div>
-          <div>${esc(i.title)}</div>
-          ${i.description ? `<div class="src-text">${esc(i.description)}</div>` : ''}
-          ${i.longText ? `<div class="src-text muted">${esc(i.longText)}</div>` : ''}
-          <dl>
-            ${i.start ? `<dt>Beginn</dt><dd>${fmtDate(i.start)}</dd>` : ''}
-            ${i.end ? `<dt>Ende</dt><dd>${fmtDate(i.end)}</dd>` : ''}
-            <dt>Stand</dt><dd>${i.updated ? fmtDate(i.updated) : 'nicht angegeben'}</dd>
-            ${Object.entries(i.details || {}).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}
-          </dl>
-          ${/^https?:\/\//i.test(i.link || '') ? `<a class="src-link" href="${esc(i.link)}" target="_blank" rel="noopener noreferrer">Mehr bei der Quelle ${icon('external')}</a>` : ''}
-        </div>`
-        )
-        .join('')}
-    </details>
-  </article>`;
+    <button type="button" class="row-more" data-info aria-label="Was ist da los?">${icon('info')}</button>
+    ${
+      flags.length
+        ? `<button type="button" class="row-flags" data-info aria-label="Hinweis erklären">${flags
+            .map((f) => `<span class="flag">${icon('warn')}${esc(f)}</span>`)
+            .join('')}</button>`
+        : ''
+    }
+  </div>`;
 }
 
 function sectionHtml(title, list) {
   if (!list.length) return '';
-  return `<section class="inc-section"><h3 class="section-title">${esc(title)} <span class="count">${list.length}</span></h3>${list.map(incHtml).join('')}</section>`;
+  return `
+    <section class="block">
+      <h3 class="section-title">${esc(title)} <span class="count">${list.length}</span></h3>
+      <div class="list">${list.map(rowHtml).join('')}</div>
+    </section>`;
 }
 
-function statusHtml(c, running = false) {
-  const runBtn = `<button class="btn btn-primary btn-block" id="run" type="button" ${running ? 'disabled' : ''}>${icon('refresh')} ${c ? 'Erneut prüfen' : 'Jetzt prüfen'}</button>`;
+function sourceProblems(c) {
+  const failed = c.sources.filter((s) => s.status === 'fehler').length;
+  const stale = c.sources.filter((s) => s.status === 'veraltet').length;
+  const parts = [];
+  if (failed) parts.push(`${failed} ${failed === 1 ? 'Quelle' : 'Quellen'} nicht erreichbar`);
+  if (stale) parts.push(`${stale} ${stale === 1 ? 'Quelle' : 'Quellen'} veraltet`);
+  return parts.join(' · ');
+}
+
+function statusHtml(c) {
+  const runBtn = `<button class="btn btn-primary btn-block" id="run" type="button">${icon('refresh')} ${c ? 'Erneut prüfen' : 'Jetzt prüfen'}</button>`;
   if (!c) {
     return `
       <section class="status lvl-none">
         <div class="status-top">
           <span class="status-icon">${icon('route')}</span>
-          <div><h2>Noch nicht geprüft</h2><p class="status-time">Ein Tipp genügt – die App fragt alle Quellen ab.</p></div>
+          <div><h2>Noch nicht geprüft</h2><p class="status-time">Ein Tipp – die App fragt alle Quellen ab.</p></div>
         </div>
         ${runBtn}
       </section>`;
   }
   const v = c.verdict;
   const live = c.live;
+  const problems = sourceProblems(c);
   return `
     <section class="status lvl-${esc(v.level)}">
       <div class="status-top">
         <span class="status-icon">${icon(VERDICT_ICON[v.level] || 'unknown')}</span>
         <div>
-          <h2>${esc(v.headline)}</h2>
-          <p class="status-time">Geprüft ${esc(fmtRelative(c.checkedAt))} · ${fmtDate(c.checkedAt)}</p>
+          <h2>${esc(HEADLINE[v.level] || v.headline)}</h2>
+          <p class="status-time">Geprüft ${esc(fmtRelative(c.checkedAt))}</p>
         </div>
       </div>
-      ${v.reasons.length ? `<ul class="status-reasons">${v.reasons.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>` : ''}
       ${
         live
           ? `<div class="stats">
-              <div><span>Fahrzeit jetzt</span><b>${fmtMin(live.travelTimeS)}</b></div>
-              <div><span>Verzögerung</span><b class="${live.trafficDelayS >= 60 ? 'is-late' : ''}">${live.trafficDelayS >= 60 ? '+' : ''}${fmtMin(live.trafficDelayS)}</b></div>
-              <div><span>Ohne Verkehr</span><b>${fmtMin(live.noTrafficTimeS)}</b></div>
-            </div>
-            ${live.deviation !== null && live.deviation > 0.15 ? '<p class="status-note">TomTom schlägt heute eine andere Route vor (lila gestrichelt auf der Karte).</p>' : ''}`
-          : `<p class="status-note">Keine Live-Fahrzeit: ${config.tomtom ? 'TomTom hat nicht geantwortet.' : 'dafür braucht es einen TomTom-Schlüssel.'}</p>`
+              <div><span>Fahrzeit jetzt</span><b>${fmtMin(live.travelTimeS)}</b><small>normal ${fmtMin(live.noTrafficTimeS)}</small></div>
+              <div><span>Durch Verkehr</span><b class="${live.trafficDelayS >= 60 ? 'late' : ''}">${live.trafficDelayS >= 60 ? `+${fmtMin(live.trafficDelayS)}` : 'keine Verzögerung'}</b></div>
+            </div>`
+          : ''
       }
+      ${live && live.deviation !== null && live.deviation > 0.15 ? `<p class="status-note">${icon('route')} TomTom schlägt heute eine andere Route vor (lila auf der Karte).</p>` : ''}
+      ${problems ? `<button type="button" class="status-warn" data-sources>${icon('warn')}<span>${esc(problems)}</span>${icon('chevron')}</button>` : ''}
       ${runBtn}
     </section>`;
-}
-
-function sourcesHtml(c) {
-  const used = c.sources.filter((s) => s.status !== 'uebersprungen');
-  const ok = used.filter((s) => s.status === 'ok').length;
-  const bad = used.length - ok;
-  return `
-    <details class="card fold" ${bad ? 'open' : ''}>
-      <summary>
-        <span class="fold-title">Quellen</span>
-        <span class="fold-sub ${bad ? 'is-bad' : ''}">${ok} von ${used.length} OK${bad ? ` · ${bad} mit Problem` : ''}</span>
-      </summary>
-      <ul class="src-list">
-        ${c.sources
-          .map((s) => {
-            const stand = s.dataUpdated ? `Stand ${fmtShort(s.dataUpdated)}` : s.fetchedAt ? `abgerufen ${fmtShort(s.fetchedAt)}` : '';
-            const hits = s.status === 'ok' || s.status === 'veraltet' ? `${s.relevant ?? 0} von ${s.count ?? 0} Meldungen betreffen dich` : '';
-            return `<li>
-              <span class="badge st-${esc(s.status)}">${esc(STATUS_TEXT[s.status] || s.status)}</span>
-              <span class="src-body"><b>${esc(s.label)}</b>
-                <span class="muted small">${esc([stand, hits].filter(Boolean).join(' · '))}</span>
-                ${s.message ? `<span class="small src-msg">${esc(s.message)}</span>` : ''}
-              </span>
-            </li>`;
-          })
-          .join('')}
-      </ul>
-    </details>`;
 }
 
 function reportsHtml(c) {
   const s = c.sections;
   const total = s.strecke.length + s.auswirkung.length + s.geplant.length + s.nahe.length;
-  const contra = c.contradictions.length
-    ? `<div class="callout callout-purple">${icon('warn')}<div><b>Quellen widersprechen sich</b><ul>${c.contradictions
-        .map((x) => `<li>${esc(x)}</li>`)
-        .join('')}</ul></div></div>`
-    : '';
-  if (!total) {
-    return `${contra}<div class="card empty-small">${icon('check')}<span>Keine Meldungen auf oder neben deiner Strecke.</span></div>`;
-  }
+  if (!total) return `<div class="empty-small">${icon('check')}<span>Keine Meldungen auf oder neben deiner Strecke.</span></div>`;
   return `
-    ${contra}
-    <p class="hint list-hint">${icon('focus')} Tippe auf eine Meldung, um sie auf der Karte zu sehen.</p>
     ${sectionHtml('Auf deiner Strecke', s.strecke)}
     ${sectionHtml('Kann dich betreffen', s.auswirkung)}
-    ${sectionHtml(`Geplant (nächste ${c.lookaheadDays} Tage)`, s.geplant)}
-    ${sectionHtml(`In der Nähe (bis ${c.corridorM} m)`, s.nahe)}`;
+    ${sectionHtml('Geplant', s.geplant)}
+    ${sectionHtml('In der Nähe', s.nahe)}`;
 }
 
-function historyHtml(route, current) {
-  const list = svc.listChecks(route.id);
-  if (!list.length) return '';
+function moreHtml(c, route) {
+  const n = svc.listChecks(route.id).length;
+  const used = c ? c.sources.filter((s) => s.status !== 'uebersprungen') : [];
+  const ok = used.filter((s) => s.status === 'ok').length;
   return `
-    <details class="card fold">
-      <summary><span class="fold-title">Letzte Checks</span><span class="fold-sub">${list.length}</span></summary>
-      <ul class="history">
-        ${list
-          .map(
-            (c, i) => `<li>
-              <a href="#/strecke/${encodeURIComponent(route.id)}${i ? `/check/${i}` : ''}" class="${i === current ? 'is-current' : ''}">
-                <span class="dot lvl-${esc(c.verdict.level)}"></span>
-                <span>${fmtShort(c.checkedAt)}</span>
-                <span class="muted">${esc(c.verdict.headline)}${c.live?.trafficDelayS >= 60 ? ` · +${fmtMin(c.live.trafficDelayS)}` : ''}</span>
-              </a></li>`
-          )
-          .join('')}
-      </ul>
-    </details>`;
+    <div class="list more-list">
+      ${c ? `<button type="button" class="link-row" data-sources><span>${icon('info')} Quellen</span><span class="link-sub ${ok < used.length ? 'bad' : ''}">${ok} von ${used.length} OK</span>${icon('chevron')}</button>` : ''}
+      ${n ? `<button type="button" class="link-row" data-history><span>${icon('clock')} Letzte Checks</span><span class="link-sub">${n}</span>${icon('chevron')}</button>` : ''}
+    </div>`;
 }
 
-const LEGEND = `
-  <div class="legend">
-    <span><i class="sw rot"></i>Behindert</span>
-    <span><i class="sw gelb"></i>Achtung</span>
-    <span><i class="sw info"></i>Hinweis</span>
-    <span><i class="sw plan"></i>Geplant</span>
-  </div>`;
+// --- Fenster-Inhalte ---
+
+function infoSheetHtml(g) {
+  const x = explainGroup(g, FMT);
+  const srcBlock = (i) => {
+    const raw = [
+      i.start ? ['Beginn', fmtDate(i.start)] : null,
+      i.end ? ['Ende', fmtDate(i.end)] : null,
+      ...Object.entries(i.details || {}),
+    ].filter(Boolean);
+    return `
+      <div class="src-card">
+        <div class="src-card-head"><b>${esc(i.sourceLabel)}</b><span class="muted small">${i.updated ? `Stand ${esc(fmtRelative(i.updated))}` : ''}</span></div>
+        <div class="src-card-title">${esc(i.title)}</div>
+        ${i.description ? `<p class="src-card-text">${esc(i.description)}</p>` : ''}
+        ${i.longText ? `<p class="src-card-text muted clamp">${esc(i.longText)}</p>` : ''}
+        ${
+          raw.length
+            ? `<details class="raw"><summary>Alle Angaben der Quelle</summary><dl>${raw
+                .map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`)
+                .join('')}</dl></details>`
+            : ''
+        }
+        ${/^https?:\/\//i.test(i.link || '') ? `<a class="src-link" href="${esc(i.link)}" target="_blank" rel="noopener noreferrer">Bei der Quelle ansehen ${icon('external')}</a>` : ''}
+      </div>`;
+  };
+  return `
+    <div class="sheet-head">
+      ${pinHtml(g.category, g.severity, `small ${g.timing === 'geplant' ? 'is-planned' : ''}`)}
+      <div>
+        <div class="sheet-cat sev-${esc(g.severity)}">${esc(g.categoryLabel)}</div>
+        <h2>${esc(g.title)}</h2>
+      </div>
+    </div>
+    <p class="sheet-lead">${esc(x.what)} ${esc(x.where)}</p>
+    <ul class="facts">
+      <li>${icon('clock')}<span>${esc(x.when)}</span></li>
+      ${x.delay ? `<li>${icon('car')}<span>${esc(x.delay)}</span></li>` : ''}
+      <li>${icon('check')}<span>${esc(x.trust)}</span></li>
+    </ul>
+    ${x.conflicts
+      .map(
+        (k) => `
+      <div class="explain-box">
+        ${icon('warn')}
+        <div><b>${esc(k.title)}</b><p>${esc(k.text)}</p>${k.advice ? `<p class="advice">${esc(k.advice)}</p>` : ''}</div>
+      </div>`
+      )
+      .join('')}
+    ${x.notes.length ? `<h3 class="sheet-h3">Gut zu wissen</h3><ul class="notes">${x.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
+    <h3 class="sheet-h3">Was die Quellen melden</h3>
+    ${g.items.map(srcBlock).join('')}
+    ${g.geometry ? `<button type="button" class="btn btn-ghost btn-block sheet-map" data-show-map>${icon('pin')} Auf der Karte zeigen</button>` : ''}`;
+}
+
+function sourcesSheetHtml(c) {
+  const used = c.sources.filter((s) => s.status !== 'uebersprungen');
+  const ok = used.filter((s) => s.status === 'ok').length;
+  return `
+    <h2 class="sheet-title">Quellen</h2>
+    <p class="sheet-lead">${ok} von ${used.length} zuständigen Quellen haben geantwortet. ${
+      ok < used.length ? 'Was eine Quelle nicht geliefert hat, kann im Ergebnis fehlen.' : 'Das Ergebnis ist vollständig.'
+    }</p>
+    <div class="list">
+      ${c.sources
+        .map((s) => {
+          const stand = s.dataUpdated ? `Stand ${fmtRelative(s.dataUpdated)}` : '';
+          const hits = s.status === 'ok' || s.status === 'veraltet' ? `${s.relevant ?? 0} von ${s.count ?? 0} Meldungen betreffen dich` : '';
+          return `
+          <div class="src-row">
+            <span class="badge st-${esc(s.status)}">${esc(STATUS_TEXT[s.status] || s.status)}</span>
+            <span class="src-row-body">
+              <b>${esc(s.label)}</b>
+              <span class="small">${esc(explainSource(s))}</span>
+              ${stand || hits ? `<span class="small muted">${esc([stand, hits].filter(Boolean).join(' · '))}</span>` : ''}
+              ${s.status === 'fehler' && s.message ? `<span class="small muted">Grund: ${esc(s.message)}</span>` : ''}
+            </span>
+          </div>`;
+        })
+        .join('')}
+    </div>`;
+}
+
+function historySheetHtml(route, current) {
+  const list = svc.listChecks(route.id);
+  return `
+    <h2 class="sheet-title">Letzte Checks</h2>
+    <div class="list">
+      ${list
+        .map(
+          (c, i) => `
+        <a class="history-row ${i === current ? 'is-current' : ''}" href="#/strecke/${encodeURIComponent(route.id)}${i ? `/check/${i}` : ''}">
+          <span class="dot lvl-${esc(c.verdict.level)}"></span>
+          <span class="history-date">${fmtDay(c.checkedAt)}, ${new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit' }).format(new Date(c.checkedAt))}</span>
+          <span class="muted">${esc(HEADLINE[c.verdict.level] || c.verdict.headline)}${c.live?.trafficDelayS >= 60 ? ` · +${fmtMin(c.live.trafficDelayS)}` : ''}</span>
+        </a>`
+        )
+        .join('')}
+    </div>`;
+}
+
+// Meldungen durchnummerieren, damit Liste, Karte und Fenster dieselbe Meldung finden
+function numberGroups(c) {
+  const byIdx = new Map();
+  if (!c) return byIdx;
+  let n = 0;
+  for (const k of ['strecke', 'auswirkung', 'geplant', 'nahe'])
+    for (const g of c.sections[k]) {
+      g._i = n++;
+      byIdx.set(String(g._i), g);
+    }
+  return byIdx;
+}
 
 function pageRoute(id, checkIndex = null) {
   const route = svc.getRoute(id);
   const checks = svc.listChecks(id);
   const idx = checkIndex ?? 0;
   let check = checks[idx] || null;
+  numberGroups(check);
   const isOld = checkIndex !== null && checkIndex > 0;
   const from = shortLabel(route.waypoints[0]?.label);
   const to = shortLabel(route.waypoints[route.waypoints.length - 1]?.label);
@@ -603,26 +714,22 @@ function pageRoute(id, checkIndex = null) {
     <a class="back" href="#/">${icon('back')} Strecken</a>
     <div class="route-head">
       <h1 class="page-title">${esc(route.name)}</h1>
-      <p class="route-sub">${esc(from)} → ${esc(to)} · ${fmtKm(route.lengthM)} · ca. ${fmtMin(route.travelTimeS)}</p>
+      <p class="route-sub">${esc(from)} → ${esc(to)} · ${fmtKm(route.lengthM)}</p>
+      <div class="head-links">
+        ${route.googleMapsUrl ? `<a href="${esc(route.googleMapsUrl)}" target="_blank" rel="noopener">${icon('external')} Google Maps</a>` : ''}
+        <a href="#/strecke/${rid}/bearbeiten">${icon('edit')} Bearbeiten</a>
+      </div>
     </div>
     ${keyMissingHtml()}
     <div class="route-layout">
       <div class="rl-status">
-        ${isOld ? `<div class="alert">${icon('clock')}<span>Du siehst einen älteren Check. <a href="#/strecke/${rid}">Zum neuesten</a></span></div>` : ''}
+        ${isOld ? `<div class="alert">${icon('clock')}<span>Älterer Check. <a href="#/strecke/${rid}">Zum neuesten</a></span></div>` : ''}
         <div id="status">${statusHtml(check)}</div>
-        <div class="chip-actions">
-          ${route.googleMapsUrl ? `<a class="chip-btn" href="${esc(route.googleMapsUrl)}" target="_blank" rel="noopener">${icon('external')} Google Maps</a>` : ''}
-          <a class="chip-btn" href="#/strecke/${rid}/bearbeiten">${icon('edit')} Bearbeiten</a>
-        </div>
       </div>
-      <div class="rl-map">
-        <div id="map" class="map map-route"></div>
-        ${LEGEND}
-      </div>
+      <div class="rl-map"><div id="map" class="map map-route"></div></div>
       <div class="rl-list">
         <div id="reports">${check ? reportsHtml(check) : ''}</div>
-        <div id="sources">${check ? sourcesHtml(check) : ''}</div>
-        <div id="history">${historyHtml(route, idx)}</div>
+        <div id="more">${moreHtml(check, route)}</div>
       </div>
     </div>`;
 
@@ -633,6 +740,7 @@ function pageRoute(id, checkIndex = null) {
 
   let drawn = null;
   let liveLayer = null;
+  let groupsByIdx = new Map();
   const active = { current: null };
 
   function drawCheck(c) {
@@ -641,15 +749,16 @@ function pageRoute(id, checkIndex = null) {
     drawn = null;
     liveLayer = null;
     active.current = null;
+    groupsByIdx = numberGroups(c);
     if (!c) return;
-    const all = [...c.sections.strecke, ...c.sections.auswirkung, ...c.sections.geplant, ...c.sections.nahe];
+    const all = [...groupsByIdx.values()];
     // Wichtiges zuletzt zeichnen, damit es oben liegt
     const order = { info: 0, gelb: 1, rot: 2 };
     drawn = drawGroups(map, all.slice().sort((a, b) => (order[a.severity] ?? 0) - (order[b.severity] ?? 0)), { popupHtml });
     for (const [key, hit] of drawn.index) {
       hit.marker.on('click', () => {
         highlight(hit, active);
-        markCard(key);
+        markRow(key);
       });
     }
     if (c.live?.coords && c.live.deviation > 0.15) {
@@ -659,53 +768,65 @@ function pageRoute(id, checkIndex = null) {
     }
   }
 
-  // Gruppen durchnummerieren, damit Karte und Liste sich finden
-  function numberGroups(c) {
-    if (!c) return;
-    let n = 0;
-    for (const k of ['strecke', 'auswirkung', 'geplant', 'nahe']) for (const g of c.sections[k]) g._i = n++;
+  function markRow(key) {
+    document.querySelectorAll('.row.is-active').forEach((el) => el.classList.remove('is-active'));
+    const row = [...document.querySelectorAll('.row')].find((el) => el.dataset.key === key);
+    row?.classList.add('is-active');
+    return row;
   }
 
-  function markCard(key) {
-    document.querySelectorAll('.inc.is-active').forEach((el) => el.classList.remove('is-active'));
-    const card = [...document.querySelectorAll('.inc')].find((el) => el.dataset.key === key);
-    card?.classList.add('is-active');
-    return card;
-  }
-
-  // Meldung in der Liste antippen → Karte springt dorthin
-  document.getElementById('reports').addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-focus]');
-    if (!btn || !drawn) return;
-    const card = btn.closest('.inc');
-    const hit = drawn.index.get(card.dataset.key);
+  function showOnMap(g) {
+    const hit = drawn?.index.get(g.key);
     if (!hit) return;
-    markCard(card.dataset.key);
+    markRow(g.key);
     // Nur scrollen, wenn die Karte gerade kaum zu sehen ist
     const r = mapEl.getBoundingClientRect();
     const top = document.querySelector('.topbar')?.offsetHeight || 0;
     const visible = Math.max(0, Math.min(r.bottom, window.innerHeight) - Math.max(r.top, top));
-    if (visible < r.height * 0.7) {
-      mapEl.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'center' });
-    }
+    if (visible < r.height * 0.7) mapEl.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'center' });
     focusOn(map, hit, active);
+  }
+
+  function openInfo(g) {
+    openSheet(infoSheetHtml(g), (el) => {
+      el.querySelector('[data-show-map]')?.addEventListener('click', () => {
+        closeSheet();
+        showOnMap(g);
+      });
+    });
+  }
+
+  // Liste: Zeile antippen → Karte; ⓘ oder Stichwort → Erklärung; Quellen/Verlauf → Fenster
+  onPage(app, 'click', (e) => {
+    const t = e.target.closest('[data-focus], [data-info], [data-sources], [data-history]');
+    if (!t) return;
+    if (t.matches('[data-sources]')) {
+      if (check) openSheet(sourcesSheetHtml(check));
+      return;
+    }
+    if (t.matches('[data-history]')) {
+      openSheet(historySheetHtml(route, idx));
+      return;
+    }
+    const row = t.closest('.row');
+    const g = row && groupsByIdx.get(row.dataset.idx);
+    if (!g) return;
+    if (t.matches('[data-focus]')) showOnMap(g);
+    else openInfo(g);
   });
 
-  // In der Karte „Details ansehen“ → zurück zur Meldung in der Liste
+  // Im Kartenfenster „Was ist da los?“ → Erklärung
   map.on('popupopen', (e) => {
     const b = e.popup.getElement()?.querySelector('[data-goto]');
-    if (!b) return;
+    const g = b && groupsByIdx.get(b.dataset.goto);
+    if (!g) return;
     b.addEventListener('click', () => {
-      const card = document.querySelector(`.inc[data-idx="${CSS.escape(b.dataset.goto)}"]`);
-      if (!card) return;
-      markCard(card.dataset.key);
-      card.querySelector('details').open = true;
-      card.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
       map.closePopup();
+      markRow(g.key);
+      openInfo(g);
     });
   });
 
-  numberGroups(check);
   drawCheck(check);
 
   function wireRun() {
@@ -720,12 +841,10 @@ function pageRoute(id, checkIndex = null) {
           return;
         }
         check = c;
-        numberGroups(c);
+        drawCheck(c);
         document.getElementById('status').innerHTML = statusHtml(c);
         document.getElementById('reports').innerHTML = reportsHtml(c);
-        document.getElementById('sources').innerHTML = sourcesHtml(c);
-        document.getElementById('history').innerHTML = historyHtml(route, 0);
-        drawCheck(c);
+        document.getElementById('more').innerHTML = moreHtml(c, route);
         wireRun();
       } catch (err) {
         showError(document.getElementById('status'), err);
@@ -868,6 +987,8 @@ function pageSettings() {
 // ---------- Navigation ----------
 
 function router() {
+  closeSheet();
+  for (const off of pageCleanup.splice(0)) off();
   clearMaps();
   const hash = location.hash || '#/';
   const parts = hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);

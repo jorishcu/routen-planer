@@ -188,18 +188,22 @@ function buildGroup(items, ctx) {
   const bestTiming = items.reduce((t, i) => (TIMING_RANK[i.timing] > TIMING_RANK[t] ? i.timing : t), 'geplant');
   const lineItem = items.find((i) => i.geometry && !isPointGeometry(i.geometry));
   const conflicts = [];
+  // Dieselben Widersprüche noch einmal als Daten, damit die App sie verständlich erklären kann
+  const conflictInfo = [];
   const cats = new Set(items.map((i) => i.category));
   if (cats.size > 1) {
     conflicts.push(
       'Quellen beschreiben es unterschiedlich: ' +
         items.map((i) => `${ctx.label(i.source)}: ${CATEGORY_LABELS[i.category]}`).join(' / ')
     );
+    conflictInfo.push({ kind: 'art', parts: items.map((i) => ({ source: ctx.label(i.source), value: CATEGORY_LABELS[i.category] })) });
   }
   const ends = items.filter((i) => i.end);
   if (ends.length > 1) {
     const times = ends.map((i) => Date.parse(i.end));
     if (Math.max(...times) - Math.min(...times) > 86400000) {
       conflicts.push('Unterschiedliches Ende: ' + ends.map((i) => `${ctx.label(i.source)}: ${formatBerlin(i.end, false)}`).join(' / '));
+      conflictInfo.push({ kind: 'ende', parts: ends.map((i) => ({ source: ctx.label(i.source), value: i.end })) });
     }
   }
   const notes = [];
@@ -227,6 +231,7 @@ function buildGroup(items, ctx) {
     geometry: (lineItem || main).geometry,
     sources: [...new Set(items.map((i) => i.source))],
     conflicts,
+    conflictInfo,
     notes,
     items: sorted.map((i) => ({
       source: i.source,
@@ -350,6 +355,7 @@ export async function runCheck(route, { sources = allSources, now = Date.now(), 
         contradictions.push(
           `TomTom: freie Fahrt, keine Verzögerung – ${g.items[0].sourceLabel}: ${g.categoryLabel} „${g.title}“`
         );
+        g.conflictInfo.push({ kind: 'tomtom-frei', parts: [{ source: g.items[0].sourceLabel, value: g.categoryLabel }] });
       }
     }
   }
