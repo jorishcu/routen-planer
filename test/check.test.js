@@ -163,3 +163,94 @@ test('Quellen uneinig über Art und Ende: als Daten für die Erklärung', async 
   const art = g.conflictInfo.find((c) => c.kind === 'art');
   assert.deepEqual(art.parts.map((p) => p.value).sort(), ['Baustelle', 'Sperrung']);
 });
+
+// ---------- Fehlalarm A1 Richtung Lübeck (Dezember 2026) ----------
+// Brücken über die A1 wurden neu gebaut. Die Baustellen liegen auf den Straßen darüber (K79, Gemeindestraße),
+// wurden aber als „Sperrung auf deiner Strecke“ gezeigt.
+const a1 = { ...route, id: 'a1', streets: [], roads: ['A1'] };
+
+test('Kurze Brücken-Baustelle quer über der Strecke ist nicht „auf der Strecke“', async () => {
+  const bridge = {
+    id: 'sh:g',
+    source: 'vbi-sh',
+    category: 'sperrung',
+    title: 'G · Brückenneubau',
+    street: 'G',
+    start: '2026-06-15T23:00:00.000Z',
+    end: '2027-06-30T21:59:00.000Z',
+    geometry: { type: 'LineString', coordinates: [[10.01, 53.4995], [10.01, 53.5005]] }, // 110 m quer
+  };
+  const r = await runCheck(a1, { now: NOW, sources: [fakeSource('vbi-sh', [bridge])] });
+  assert.equal(r.sections.strecke.length, 0);
+  assert.equal(r.sections.nahe.length, 1);
+  assert.equal(r.sections.nahe[0].relation, 'andere');
+  assert.equal(r.sections.nahe[0].severity, 'info');
+  assert.notEqual(r.verdict.level, 'rot');
+});
+
+test('Punktmeldung einer anderen Straße (K79) direkt an der A1: kreuzt nur', async () => {
+  const k79 = {
+    id: 'sh:k79',
+    source: 'vbi-sh',
+    category: 'ampel',
+    title: 'K79 · Brückenneubau',
+    street: 'K79',
+    geometry: { type: 'Point', coordinates: [10.01, 53.50005] },
+  };
+  const r = await runCheck(a1, { now: NOW, sources: [fakeSource('vbi-sh', [k79])] });
+  assert.equal(r.sections.strecke.length, 0);
+  assert.equal(r.sections.nahe[0].otherRoad, 'K79');
+});
+
+test('Lange Baustelle entlang der Strecke bleibt „auf der Strecke“', async () => {
+  const along = {
+    id: 'ab:1',
+    source: 'autobahn',
+    category: 'baustelle',
+    title: 'A1 | Brückenneubau',
+    street: 'A1',
+    roads: ['A1'],
+    geometry: { type: 'LineString', coordinates: [[10.002, 53.50001], [10.018, 53.50001]] },
+  };
+  const other = { ...along, id: 'x:1', source: 'x', title: 'B75 Fahrbahnsanierung', street: 'B75', roads: [] };
+  const r = await runCheck(a1, { now: NOW, sources: [fakeSource('autobahn', [along]), fakeSource('x', [other])] });
+  // Auch eine fremde Straßennummer bleibt auf der Strecke, wenn sie lange parallel verläuft (sicher ist sicher)
+  assert.equal(r.sections.strecke.length, 2);
+});
+
+test('Meldungen verschiedener Straßen werden nie zusammengelegt', async () => {
+  const a = { ...closureTomtom, id: 'tomtom:a1', title: 'A1: Baustelle', street: 'A1', roads: ['A1'], category: 'baustelle' };
+  const b = { ...closureCity, id: 'sh:g2', source: 'vbi-sh', title: 'G · Brückenneubau', street: 'G' };
+  const r = await runCheck(a1, { now: NOW, sources: [fakeSource('tomtom', [a]), fakeSource('vbi-sh', [b])] });
+  const all = Object.values(r.sections).flat();
+  assert.equal(all.length, 2);
+  assert.ok(all.every((g) => g.conflictInfo.length === 0));
+});
+
+test('Sperrung nur in einem Zeitfenster: vorher „geplant“ mit Fensterzeiten', async () => {
+  const win = {
+    ...closureCity,
+    id: 'ab:a226',
+    source: 'autobahn',
+    title: 'A226 | Lübeck-Dänischburg - Lübeck-Siems',
+    street: 'A1',
+    start: '2026-12-20T11:00:00.000Z',
+    end: '2026-12-20T22:59:59.000Z',
+    windows: [{ start: '2026-12-20T11:00:00.000Z', end: '2026-12-20T13:00:00.000Z' }],
+  };
+  const r = await runCheck(route, { now: NOW, sources: [fakeSource('autobahn', [win])] });
+  assert.equal(r.sections.strecke.length, 0);
+  assert.equal(r.sections.geplant.length, 1);
+  assert.equal(r.sections.geplant[0].end, '2026-12-20T13:00:00.000Z');
+  const during = await runCheck(route, { now: Date.parse('2026-12-20T12:00:00Z'), sources: [fakeSource('autobahn', [win])] });
+  assert.equal(during.sections.strecke.length, 1);
+  const after = await runCheck(route, { now: Date.parse('2026-12-20T14:00:00Z'), sources: [fakeSource('autobahn', [win])] });
+  assert.equal(Object.values(after.sections).flat().length, 0);
+});
+
+test('Quelle sagt „kommt noch“, nennt aber keinen Beginn: nicht als aktuell zeigen', async () => {
+  const fut = { ...closureCity, id: 'ab:f', source: 'autobahn', start: null, end: null, future: true };
+  const r = await runCheck(route, { now: NOW, sources: [fakeSource('autobahn', [fut])] });
+  assert.equal(r.sections.strecke.length, 0);
+  assert.equal(r.sections.geplant.length, 1);
+});

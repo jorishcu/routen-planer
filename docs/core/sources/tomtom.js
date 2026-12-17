@@ -38,6 +38,7 @@ export function parseTomtomIncident(inc) {
     category,
     title: joinText(events[0] || category, where),
     street: clean(p.from || ''),
+    roads: (p.roadNumbers || []).map((r) => String(r).replace(/\s+/g, '')),
     description: joinText(roads, events.slice(1).join(', ')),
     start: p.startTime ? new Date(p.startTime).toISOString() : null,
     end: p.endTime ? new Date(p.endTime).toISOString() : null,

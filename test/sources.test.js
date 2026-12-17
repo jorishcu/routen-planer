@@ -5,11 +5,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { parseBaustelle, parseEnergienetze } from '../docs/core/sources/hamburg.js';
 import { parseLineLayer, parseMV, parseFHH, parseDetour, fixHamburgText } from '../docs/core/sources/vbi-nord.js';
-import { parseAutobahnItem, motorwaysOf } from '../docs/core/sources/autobahn.js';
+import { parseAutobahnItem, parseAutobahnTimes, motorwaysOf } from '../docs/core/sources/autobahn.js';
 import { parseWarnings, routeLineForQuery } from '../docs/core/sources/dwd.js';
 import { parseTomtomIncident } from '../docs/core/sources/tomtom.js';
 import { parseRouteResponse } from '../docs/core/tomtom.js';
-import { classifyText } from '../docs/core/incident.js';
+import { classifyText, roadRefs, timing } from '../docs/core/incident.js';
 
 const fx = (name) => JSON.parse(fs.readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8'));
 
@@ -77,6 +77,50 @@ test('Autobahn-API', () => {
   assert.equal(items[0].geometry.type, 'LineString');
   assert.equal(items[0].start, '2026-09-07T22:00:00.000Z');
   assert.equal(items[0].end, '2026-12-18T23:00:00.000Z'); // "Ende: 19.12.26 um 00:00 Uhr"
+});
+
+test('Autobahn-API: eigene Autobahn, Zeitfenster und Gesamtende aus dem Text', () => {
+  // Echte Meldung aus der Liste der A1 (gehört aber zur A226): ohne startTimestamp, nur „future“
+  const item = {
+    title: 'A226 | Lübeck-Dänischburg - Lübeck-Siems',
+    subtitle: 'Travemünde Richtung Lübeck',
+    future: true,
+    isBlocked: 'false',
+    coordinate: { lat: '53.913', long: '10.754' },
+    description: [
+      'Vollsperrung',
+      'A226 Travemünde Richtung Lübeck',
+      'zwischen Lübeck-Dänischburg und Lübeck-Siems',
+      '20.12.26 von 12:00 bis 14:00 Uhr',
+      '(Ende der Gesamtmaßnahme: 20.12.26)',
+    ],
+  };
+  const p = parseAutobahnItem(item, 'closure', 'A1');
+  assert.equal(p.street, 'A226');
+  assert.deepEqual(p.roads, ['A226']);
+  assert.equal(p.category, 'sperrung');
+  assert.equal(p.start, '2026-12-20T11:00:00.000Z');
+  assert.deepEqual(p.windows, [{ start: '2026-12-20T11:00:00.000Z', end: '2026-12-20T13:00:00.000Z' }]);
+  assert.equal(timing(p, new Date('2026-12-17T10:00:00Z')), 'geplant');
+  assert.equal(timing(p, new Date('2026-12-20T11:30:00Z')), 'aktiv');
+  assert.equal(timing(p, new Date('2026-12-20T13:30:00Z')), 'vorbei');
+
+  const t = parseAutobahnTimes([
+    'Beginn: 18.12.26 um 22:00 Uhr',
+    '18.12.26 22:00 bis zum 19.12.26 05:00 Uhr.',
+    '19.12.26 von 22:00 bis 05:00 Uhr',
+  ]);
+  assert.equal(t.start, '2026-12-18T21:00:00.000Z');
+  assert.equal(t.windows.length, 2);
+  assert.equal(t.windows[1].end, '2026-12-20T04:00:00.000Z'); // über Mitternacht
+  assert.equal(t.end, '2026-12-20T04:00:00.000Z');
+});
+
+test('Straßennummern aus Meldungen', () => {
+  assert.deepEqual([...roadRefs('K79 · Brückenneubau')], ['K79']);
+  assert.deepEqual([...roadRefs('G')], ['G']);
+  assert.deepEqual([...roadRefs('A 1 Richtung Lübeck, Abfahrt B 75')], ['A1', 'B75']);
+  assert.deepEqual([...roadRefs('Baustelle Lohbrügger Landstraße, km 12')], []);
 });
 
 test('DWD: Warnungen zusammenfassen, Abfrage mit Breite vor Länge', () => {

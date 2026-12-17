@@ -459,6 +459,8 @@ function relShort(g) {
       return 'Umleitung über deine Strecke';
     case 'kreuzt':
       return 'kreuzt deine Strecke';
+    case 'andere':
+      return g.otherRoad === 'G' ? 'Querstraße, nicht deine Strecke' : `${g.otherRoad} kreuzt, nicht deine Strecke`;
     case 'nahe':
       return `${fmtKm(g.distanceM)} daneben`;
     default:

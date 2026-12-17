@@ -101,11 +101,17 @@ das Zusammenfassen doppelter Meldungen, die Widerspruchs-Erkennung sowie Strecke
 ## Wie der Check entscheidet
 
 - **Auf deiner Strecke:** Meldung liegt höchstens ca. 30 m von der Strecke entfernt (bei Linien: ein Stück
-  von mindestens 20–80 m verläuft auf der Strecke). Manche Quellen (Hamburg, MV) liefern nur einen Punkt pro
+  von mindestens 20–80 m verläuft *in Fahrtrichtung* auf der Strecke – eine Linie quer darüber zählt nicht). Manche Quellen (Hamburg, MV) liefern nur einen Punkt pro
   Baustelle. Nennt die Meldung eine Straße deiner Strecke, zählt sie bis 1,5 km Entfernung als
   „auf einer Straße deiner Strecke (genaue Lage unsicher)“.
+- **Andere Straße:** Nennt die Meldung eine andere Straßennummer als deine Strecke (z. B. „K79 · Brückenneubau“
+  an einer Fahrt über die A1) oder eine Gemeindestraße („G“), und kreuzt sie die Strecke nur, steht sie unter
+  „In der Nähe“ – meist ist das eine Brücke über deine Strecke. Lange gemeinsame Stücke (ab 300 m) bleiben
+  „auf deiner Strecke“.
+- **Zeitfenster:** Bei der Autobahn GmbH stehen Zeiten oft nur im Text („20.12.26 von 12:00 bis 14:00 Uhr“).
+  Diese Fenster werden gelesen; außerhalb davon gilt die Meldung als „geplant“, nicht als aktuell.
 - **Gleiche Meldung:** gleiche Art (z. B. Bau/Sperrung), höchstens ca. 250 m auseinander und gleiches Ende
-  (oder gleiche Straße).
+  (oder gleiche Straße). Meldungen mit verschiedenen Straßennummern werden nie zusammengelegt.
 - **Ampel:** Hinweise wie „Ampel“, „Lichtsignalanlage“, „Blockabfertigung“, „einspurig“, „wechselseitig“.
 - **Ampelfarben des Ergebnisses:**
   - **rot:** Sperrung auf der Strecke, Unwetter oder über 10 min Verzögerung
