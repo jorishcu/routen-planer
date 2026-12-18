@@ -111,6 +111,7 @@ export default {
   provider: 'Die Autobahn GmbH des Bundes, verkehr.autobahn.de',
   license: 'Daten der Autobahn GmbH des Bundes',
   infoUrl: 'https://autobahn.api.bund.dev/',
+  web: { name: 'autobahn.de', url: 'https://www.autobahn.de/' },
 
   appliesTo(route) {
     const roads = motorwaysOf(route);

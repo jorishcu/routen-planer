@@ -565,15 +565,47 @@ function statusHtml(c) {
     </section>`;
 }
 
-function reportsHtml(c) {
+// „Nur meine Strecke“: Meldungen, die auf deinen Straßen liegen (auch Umleitungen über deine Straßen).
+// Weg fallen Stellen daneben und Straßen, die deine Strecke nur kreuzen.
+const ON_MY_ROUTE = new Set(['strecke', 'strasse', 'umleitung']);
+
+function reportFilter() {
+  return svc.getSettings().reportFilter === 'strecke' ? 'strecke' : 'alle';
+}
+
+function visibleSections(c, filter = reportFilter()) {
   const s = c.sections;
-  const total = s.strecke.length + s.auswirkung.length + s.geplant.length + s.nahe.length;
+  if (filter !== 'strecke') return s;
+  const keep = (list) => list.filter((g) => ON_MY_ROUTE.has(g.relation));
+  return { strecke: keep(s.strecke), auswirkung: keep(s.auswirkung), geplant: keep(s.geplant), nahe: [] };
+}
+
+const countSections = (s) => s.strecke.length + s.auswirkung.length + s.geplant.length + s.nahe.length;
+
+function reportsHtml(c) {
+  const total = countSections(c.sections);
   if (!total) return `<div class="empty-small">${icon('check')}<span>Keine Meldungen auf oder neben deiner Strecke.</span></div>`;
+  const filter = reportFilter();
+  const s = visibleSections(c, filter);
+  const shown = countSections(s);
+  const hidden = total - shown;
+  const opt = (value, label) =>
+    `<label><input type="radio" name="rfilter" value="${value}" ${filter === value ? 'checked' : ''}><span>${label}</span></label>`;
   return `
+    <div class="segmented report-filter" role="radiogroup" aria-label="Welche Meldungen zeigen">
+      ${opt('strecke', 'Nur meine Strecke')}
+      ${opt('alle', 'Mit Umgebung')}
+    </div>
+    ${shown ? '' : `<div class="empty-small">${icon('check')}<span>Auf deiner Strecke selbst gibt es keine Meldungen.</span></div>`}
     ${sectionHtml('Auf deiner Strecke', s.strecke)}
     ${sectionHtml('Kann dich betreffen', s.auswirkung)}
     ${sectionHtml('Geplant', s.geplant)}
-    ${sectionHtml('In der Nähe', s.nahe)}`;
+    ${sectionHtml('In der Nähe', s.nahe)}
+    ${
+      hidden
+        ? `<button type="button" class="hidden-note" data-show-all>${hidden} ${hidden === 1 ? 'Meldung' : 'Meldungen'} neben deiner Strecke ausgeblendet – anzeigen</button>`
+        : ''
+    }`;
 }
 
 function moreHtml(c, route) {
@@ -588,6 +620,28 @@ function moreHtml(c, route) {
 }
 
 // --- Fenster-Inhalte ---
+
+const isWebUrl = (u) => /^https:\/\//i.test(u || '');
+
+/** Knopf zur Webseite der Quelle: direkt zur Meldung, wenn die Quelle eine eigene Seite hat, sonst zu ihrer Übersicht. */
+function sourceButtonHtml(i) {
+  if (isWebUrl(i.link) || /^http:\/\//i.test(i.link || '')) {
+    return `<a class="src-btn" href="${esc(i.link)}" target="_blank" rel="noopener noreferrer">${icon('external')} Meldung bei der Quelle öffnen</a>`;
+  }
+  const web = config.sources.find((s) => s.id === i.source)?.web;
+  if (!web || !isWebUrl(web.url)) return '';
+  return `<a class="src-btn" href="${esc(web.url)}" target="_blank" rel="noopener noreferrer">${icon('external')} Zur Website: ${esc(web.name)}</a>
+    <span class="src-btn-hint">Übersichtsseite der Quelle – einzelne Meldungen haben dort keine eigene Adresse.</span>`;
+}
+
+/** Mittelpunkt einer Meldung als [lon, lat] (für den Google-Maps-Vergleich). */
+function centerOf(geom) {
+  if (!geom) return null;
+  const pts = [];
+  const walk = (c) => (typeof c[0] === 'number' ? pts.push(c) : c.forEach(walk));
+  walk(geom.coordinates || []);
+  return pts.length ? pts[Math.floor(pts.length / 2)] : null;
+}
 
 function infoSheetHtml(g) {
   const x = explainGroup(g, FMT);
@@ -610,7 +664,7 @@ function infoSheetHtml(g) {
                 .join('')}</dl></details>`
             : ''
         }
-        ${/^https?:\/\//i.test(i.link || '') ? `<a class="src-link" href="${esc(i.link)}" target="_blank" rel="noopener noreferrer">Bei der Quelle ansehen ${icon('external')}</a>` : ''}
+        ${sourceButtonHtml(i)}
       </div>`;
   };
   return `
@@ -639,7 +693,15 @@ function infoSheetHtml(g) {
     ${x.notes.length ? `<h3 class="sheet-h3">Gut zu wissen</h3><ul class="notes">${x.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
     <h3 class="sheet-h3">Was die Quellen melden</h3>
     ${g.items.map(srcBlock).join('')}
-    ${g.geometry ? `<button type="button" class="btn btn-ghost btn-block sheet-map" data-show-map>${icon('pin')} Auf der Karte zeigen</button>` : ''}`;
+    ${g.geometry ? `<button type="button" class="btn btn-ghost btn-block sheet-map" data-show-map>${icon('pin')} Auf der Karte zeigen</button>` : ''}
+    ${googleHere(g)}`;
+}
+
+function googleHere(g) {
+  const c = centerOf(g.geometry);
+  if (!c) return '';
+  const q = `${c[1].toFixed(5)},${c[0].toFixed(5)}`;
+  return `<a class="btn btn-ghost btn-block sheet-google" href="https://www.google.com/maps/search/?api=1&amp;query=${q}" target="_blank" rel="noopener noreferrer">${icon('external')} Stelle in Google Maps ansehen</a>`;
 }
 
 function sourcesSheetHtml(c) {
@@ -753,7 +815,8 @@ function pageRoute(id, checkIndex = null) {
     active.current = null;
     groupsByIdx = numberGroups(c);
     if (!c) return;
-    const all = [...groupsByIdx.values()];
+    const vis = visibleSections(c);
+    const all = [...vis.strecke, ...vis.auswirkung, ...vis.geplant, ...vis.nahe];
     // Wichtiges zuletzt zeichnen, damit es oben liegt
     const order = { info: 0, gelb: 1, rot: 2 };
     drawn = drawGroups(map, all.slice().sort((a, b) => (order[a.severity] ?? 0) - (order[b.severity] ?? 0)), { popupHtml });
@@ -817,6 +880,20 @@ function pageRoute(id, checkIndex = null) {
     else openInfo(g);
   });
 
+  // Filter „Nur meine Strecke“ / „Mit Umgebung“: merken, Liste und Karte neu zeichnen
+  function setFilter(value) {
+    svc.saveReportFilter(value);
+    if (!check) return;
+    drawCheck(check);
+    document.getElementById('reports').innerHTML = reportsHtml(check);
+  }
+  onPage(app, 'change', (e) => {
+    if (e.target.name === 'rfilter') setFilter(e.target.value);
+  });
+  onPage(app, 'click', (e) => {
+    if (e.target.closest('[data-show-all]')) setFilter('alle');
+  });
+
   // Im Kartenfenster „Was ist da los?“ → Erklärung
   map.on('popupopen', (e) => {
     const b = e.popup.getElement()?.querySelector('[data-goto]');
@@ -871,7 +948,10 @@ function pageSources() {
           <h3>${esc(s.label)}</h3>
           <div class="small">${esc(s.provider)}</div>
           <div class="small muted">Lizenz/Nennung: ${esc(s.license)}</div>
-          ${s.infoUrl ? `<a class="src-link" href="${esc(s.infoUrl)}" target="_blank" rel="noopener">Zur Quelle ${icon('external')}</a>` : ''}</div>`
+          <div class="text-actions">
+            ${s.web && isWebUrl(s.web.url) ? `<a class="src-link" href="${esc(s.web.url)}" target="_blank" rel="noopener">Website: ${esc(s.web.name)} ${icon('external')}</a>` : ''}
+            ${s.infoUrl ? `<a class="src-link" href="${esc(s.infoUrl)}" target="_blank" rel="noopener">Daten-Schnittstelle ${icon('external')}</a>` : ''}
+          </div></div>`
         )
         .join('')}
       <div class="card small">Karten: © OpenStreetMap-Mitwirkende, © CARTO (mit CARTO-Schlüssel), © TomTom (Hell/Dunkel ohne CARTO-Schlüssel, Satellit, Verkehr). Routen: © TomTom.</div>

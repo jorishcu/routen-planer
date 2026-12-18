@@ -12,6 +12,10 @@ mehrere Quellen ab und zeigt das Ergebnis übersichtlich an.
 - **Doppelte Meldungen** aus mehreren Quellen werden zusammengefasst und nur einmal gezeigt, mit allen Quellen.
 - **Bei jeder Meldung:** Quelle, Stand der Meldung, Beginn/Ende, wie sie zur Strecke liegt
   („auf deiner Strecke“, „kreuzt“, „Umleitung über deine Strecke“, „250 m daneben“) und nach wie vielen km.
+  Im Detailfenster führt ein Knopf zur Website der Quelle (direkt zur Meldung, wenn die Quelle eine eigene
+  Seite dafür hat, sonst zu ihrer Übersicht), ein zweiter zeigt die Stelle in Google Maps.
+- **Filter:** „Nur meine Strecke“ zeigt nur Meldungen auf deinen Straßen (auch Umleitungen über sie);
+  „Mit Umgebung“ zeigt zusätzlich Stellen daneben und Straßen, die deine Strecke kreuzen. Die Wahl wird gemerkt.
 - **Widersprüche** werden angezeigt, z. B. „TomTom: freie Fahrt – Stadt Hamburg: Baustellenampel“.
 - **Ausgefallene oder veraltete Quellen** werden gemeldet. Die App zeigt nie einfach „alles frei“, wenn eine Quelle fehlt.
 - **Verlauf der Checks** je Strecke (für die zweiwöchige Testphase).

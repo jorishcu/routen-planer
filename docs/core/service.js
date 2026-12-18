@@ -62,6 +62,7 @@ function summary(route, lastCheck) {
 }
 
 const MAP_STYLE_IDS = ['auto', 'hell', 'dunkel', 'bunt', 'standard', 'satellit'];
+export const REPORT_FILTERS = ['alle', 'strecke'];
 
 export function createService(storage) {
   const store = new Store(storage);
@@ -76,7 +77,7 @@ export function createService(storage) {
     config() {
       return {
         tomtom: hasTomtomKey(),
-        sources: sources.map(({ id, label, provider, license, infoUrl }) => ({ id, label, provider, license, infoUrl })),
+        sources: sources.map(({ id, label, provider, license, infoUrl, web }) => ({ id, label, provider, license, infoUrl, web: web || null })),
       };
     },
 
@@ -107,6 +108,12 @@ export function createService(storage) {
       }
       if (traffic !== undefined) patch.traffic = Boolean(traffic);
       return store.saveSettings(patch);
+    },
+
+    // Welche Meldungen die Streckenseite zeigt: nur auf der Strecke oder mit Umgebung
+    saveReportFilter(filter) {
+      if (!REPORT_FILTERS.includes(filter)) throw new UserError('Unbekannter Filter.');
+      return store.saveSettings({ reportFilter: filter });
     },
 
     async geocode(q) {

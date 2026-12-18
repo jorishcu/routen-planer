@@ -110,3 +110,19 @@ test('Kartenstil und Live-Verkehr werden gemerkt', () => {
   assert.equal(createService(storage).getSettings().mapStyle, 'dunkel');
   assert.equal(createService(storage).getSettings().traffic, false);
 });
+
+test('Filter „Nur meine Strecke“ wird gemerkt', () => {
+  const storage = new MemoryStorage();
+  const svc = createService(storage);
+  svc.saveReportFilter('strecke');
+  assert.equal(createService(storage).getSettings().reportFilter, 'strecke');
+  assert.throws(() => svc.saveReportFilter('irgendwas'), /Unbekannter Filter/);
+});
+
+test('Jede Quelle außer TomTom hat eine sichere Webseite für den Knopf', () => {
+  const svc = createService(new MemoryStorage());
+  for (const s of svc.config().sources) {
+    if (s.id === 'tomtom') continue;
+    assert.ok(s.web && /^https:\/\//.test(s.web.url) && s.web.name, `Webseite fehlt bei ${s.id}`);
+  }
+});
