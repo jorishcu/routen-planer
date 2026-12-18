@@ -86,6 +86,7 @@ export default {
   provider: 'Freie und Hansestadt Hamburg, Geodienste',
   license: 'Datenlizenz Deutschland Namensnennung 2.0',
   infoUrl: 'https://geodienste.hamburg.de/hh_wfs_baustellen?SERVICE=WFS&REQUEST=GetCapabilities',
+  web: { name: 'hamburg.de', url: 'https://www.hamburg.de/verkehr/stau-und-baustellen/baustellenkarte-1073996' },
 
   appliesTo(route) {
     return routeTouches(route, HAMBURG_BBOX) ? true : 'Strecke liegt nicht in Hamburg';

@@ -147,10 +147,11 @@ export function parseDetour(f) {
   };
 }
 
-function makeSource({ id, label, layer, region, parse }) {
+function makeSource({ id, label, web, layer, region, parse }) {
   return {
     id,
     label,
+    web,
     provider: 'LBV.SH – Baustelleninformationen (gdi-sh.de)',
     license: 'CC BY 4.0, Landesbetrieb Straßenbau und Verkehr Schleswig-Holstein',
     infoUrl: 'https://opendata.schleswig-holstein.de/dataset/baustellen-schleswig-holstein',
@@ -172,6 +173,7 @@ parseFHH.pointOnly = true;
 export const vbiSources = [
   makeSource({
     id: 'vbi-sh',
+    web: { name: 'LBV.SH', url: 'https://www.schleswig-holstein.de/DE/landesregierung/ministerien-behoerden/LBVSH/Service/Baustellen' },
     label: 'Baustellen Schleswig-Holstein (LBV.SH)',
     layer: 'Baustellen_SH',
     region: REGIONS.SH,
@@ -179,6 +181,8 @@ export const vbiSources = [
   }),
   makeSource({
     id: 'vbi-mv',
+    // Öffentliche Seite des eigentlichen Herausgebers (die Daten kommen gesammelt über den LBV.SH)
+    web: { name: 'strassen-mv.de', url: 'https://www.strassen-mv.de/' },
     label: 'Baustellen Mecklenburg-Vorpommern (über LBV.SH)',
     layer: 'Baustellen_MV',
     region: REGIONS.MV,
@@ -186,6 +190,8 @@ export const vbiSources = [
   }),
   makeSource({
     id: 'vbi-hh',
+    // Öffentliche Seite des eigentlichen Herausgebers (die Daten kommen gesammelt über den LBV.SH)
+    web: { name: 'hamburg.de', url: 'https://www.hamburg.de/verkehr/stau-und-baustellen/baustellenkarte-1073996' },
     label: 'Sperrungen Hamburg (Verkehrsmeldungen über LBV.SH)',
     layer: 'Baustellen_FHH',
     region: REGIONS.HH,
@@ -193,6 +199,8 @@ export const vbiSources = [
   }),
   makeSource({
     id: 'vbi-ni',
+    // Öffentliche Seite des eigentlichen Herausgebers (die Daten kommen gesammelt über den LBV.SH)
+    web: { name: 'strassenbau.niedersachsen.de', url: 'https://www.strassenbau.niedersachsen.de/' },
     label: 'Baustellen Niedersachsen (über LBV.SH)',
     layer: 'Baustellen_Niedersachsen',
     region: REGIONS.NI,
@@ -200,6 +208,8 @@ export const vbiSources = [
   }),
   makeSource({
     id: 'vbi-autobahn',
+    // Öffentliche Seite des eigentlichen Herausgebers (die Daten kommen gesammelt über den LBV.SH)
+    web: { name: 'autobahn.de', url: 'https://www.autobahn.de/' },
     label: 'Autobahn-Baustellen Nord (über LBV.SH)',
     layer: 'Baustellen_Autobahn',
     region: NORD,
@@ -207,6 +217,7 @@ export const vbiSources = [
   }),
   makeSource({
     id: 'vbi-umleitung',
+    web: { name: 'LBV.SH', url: 'https://www.schleswig-holstein.de/DE/landesregierung/ministerien-behoerden/LBVSH/Service/Baustellen' },
     label: 'Umleitungsstrecken Schleswig-Holstein (LBV.SH)',
     layer: 'Umleitungsstrecken',
     region: REGIONS.SH,

@@ -65,6 +65,7 @@ export default {
   provider: 'Deutscher Wetterdienst, GeoServer',
   license: 'Quelle: Deutscher Wetterdienst',
   infoUrl: 'https://www.dwd.de/DE/leistungen/opendata/opendata.html',
+  web: { name: 'dwd.de', url: 'https://www.dwd.de/DE/wetter/warnungen/warnWetter_node.html' },
 
   appliesTo(route) {
     const b = route.bbox;
